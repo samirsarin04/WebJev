@@ -1,15 +1,17 @@
-"""The decision layer. This is the ONLY thing that differs between the two modes.
+"""The decider axis: who makes the coarse loop's decisions.
 
-  BaselineController - WebGPT-style: the LLM decides the next action and reviews its own draft.
-  JevOrchestrator    - Jev decides (Choice + Score + Noul); the LLM only writes text.
+  LLMController - WebGPT-style: the LLM decides the next action and reviews its own draft.
+  JevController - Jev decides (Choice + Score + Noul); the LLM only writes text.
 
-Both are used by DecisionLoopAgent (agent.py), which runs the same loop for each. "LLM as a tool for Jev"
-(Option 2) needs a different action set, so it is a new Agent subclass in agent.py, not a controller here.
+Both answer the questions CoarseLoop (agent.py) asks, so within that loop the decider is the only thing
+that differs. The tool loop (Option 2) asks different questions (e.g. which results to read), so it will
+define its own controller interface, with an LLM and a Jev implementation.
 """
 from __future__ import annotations
 
 import json
 import time
+from abc import ABC, abstractmethod
 
 from . import jev as J
 from .llm import LLM
@@ -18,17 +20,20 @@ from .state import Decision, Review
 ACTIONS = ("search", "clarify", "answer")
 
 
-class Controller:
+class Controller(ABC):
+    """What CoarseLoop asks its decider. `name` goes in the run record and on each decision."""
     name = "controller"
 
+    @abstractmethod
     def decide(self, snapshot: dict) -> Decision:
-        raise NotImplementedError
+        """The next action (search / clarify / answer) given the agent's state."""
 
+    @abstractmethod
     def review(self, snapshot: dict, draft: str) -> Review:
-        raise NotImplementedError
+        """Accept or reject a draft answer."""
 
 
-# --- baseline: the LLM decides everything ---------------------------------------
+# --- decider "llm": the LLM decides everything (WebGPT-style) ----------------------
 DECIDE_SYSTEM = (
     "You control a web research agent. Given the agent's state, choose its next action:\n"
     "- search: gather more information with another web search\n"
@@ -66,10 +71,10 @@ def _clamp(x) -> float:
     return min(1.0, max(0.0, float(x)))
 
 
-class BaselineController(Controller):
+class LLMController(Controller):
     def __init__(self, llm: LLM):
         self.llm = llm
-        self.name = f"baseline-llm({llm.name})"
+        self.name = f"llm-controller({llm.name})"
 
     def decide(self, snapshot):
         t0 = time.perf_counter()
@@ -88,7 +93,7 @@ class BaselineController(Controller):
         return Review(accept=out["accept"], rationale=out["rationale"], latency_s=time.perf_counter() - t0)
 
 
-# --- Jev as orchestrator -------------------------------------------------------
+# --- decider "jev": Jev decides, the LLM only writes text -------------------------
 DECIDE_QUESTIONS = {
     "next_action": J.choice(
         "The best next action for a web research agent answering `question`, given `sources`, "
@@ -123,7 +128,7 @@ REVIEW_QUESTIONS = {
 }
 
 
-class JevOrchestrator(Controller):
+class JevController(Controller):
     def __init__(self, backend: J.JevBackend, min_answer_confidence: float = 0.5, review_threshold: float = 0.5):
         self.jev = backend
         self.min_answer_confidence = min_answer_confidence
@@ -131,7 +136,7 @@ class JevOrchestrator(Controller):
 
     @property
     def name(self):
-        return f"jev-orchestrator({self.jev.name})"
+        return f"jev-controller({self.jev.name})"
 
     def decide(self, snapshot):
         t0 = time.perf_counter()

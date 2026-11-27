@@ -58,10 +58,13 @@
   <div id="banner" class="banner" hidden></div>
   <form id="form">
     <textarea id="question" placeholder="Ask a research question…" required></textarea>
-    <select id="mode" aria-label="Mode">
+    <select id="decider" aria-label="Decider">
       <option value="jev">Jev decides</option>
-      <option value="baseline">Baseline (LLM decides)</option>
+      <option value="llm">LLM decides</option>
       <option value="both">Both, side by side</option>
+    </select>
+    <select id="loop" aria-label="Loop">
+      <option value="coarse">Coarse loop</option>
     </select>
     <button id="go">Run</button>
   </form>
@@ -69,7 +72,9 @@
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
-const TITLES = { jev: "Jev decides", baseline: "Baseline: LLM decides" };
+const DECIDER_TITLES = { jev: "Jev decides", llm: "LLM decides" };
+const LOOP_TITLES = { coarse: "coarse loop", tools: "tools loop" };
+const title = (decider, loop) => `${DECIDER_TITLES[decider] || decider} · ${LOOP_TITLES[loop] || `${loop} loop`}`;
 const METRICS = [
   ["searches", "Web searches"], ["pages_visited", "Pages visited"],
   ["search_answer_cycles", "SEARCH → ANSWER cycles"], ["clarification_requests", "Clarification requests"],
@@ -195,14 +200,14 @@ const render = {
   },
 };
 
-async function startRun(question, mode) {
+async function startRun(question, decider, loop) {
   const col = el("section", "col"), status = el("div", "status", "Starting…"), timeline = el("div");
-  col.append(el("h2", "", TITLES[mode]), status, timeline);
+  col.append(el("h2", "", title(decider, loop)), status, timeline);
   $("cols").append(col);
   active++;
   try {
     const res = await fetch("/api/runs", { method: "POST", headers: { "Content-Type": "application/json" },
-                                           body: JSON.stringify({ question, mode }) });
+                                           body: JSON.stringify({ question, decider, loop }) });
     const body = await res.json();
     if (!res.ok) throw new Error(body.error || res.statusText);
     const run = { id: body.id, pending: null };
@@ -229,14 +234,21 @@ $("form").addEventListener("submit", (ev) => {
   if (!question) return;
   $("cols").replaceChildren();
   $("go").disabled = true;
-  const mode = $("mode").value;
-  (mode === "both" ? ["jev", "baseline"] : [mode]).forEach((m) => startRun(question, m));
+  const decider = $("decider").value, loop = $("loop").value;
+  (decider === "both" ? ["jev", "llm"] : [decider]).forEach((d) => startRun(question, d, loop));
 });
 $("question").addEventListener("keydown", (ev) => {
   if (ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); $("form").requestSubmit(); }
 });
 
 fetch("/api/info").then((r) => r.json()).then((info) => {
+  if (info.loops) {   // one option per loop the server has built
+    $("loop").replaceChildren(...info.loops.map((l) => {
+      const opt = el("option", "", (LOOP_TITLES[l] || `${l} loop`).replace(/^./, (c) => c.toUpperCase()));
+      opt.value = l;
+      return opt;
+    }));
+  }
   const notes = [];
   if (info.llm === "mock-llm") notes.push("Offline mode: the LLM, search and Jev are mocked.");
   else if (info.jev.includes("not set")) notes.push(`Jev backend: ${info.jev}.`);

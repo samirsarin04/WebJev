@@ -1,9 +1,9 @@
-"""Command line:  python -m webjev "your question" --mode jev|baseline [--offline]"""
+"""Command line:  python -m webjev "your question" --decider jev|llm --loop coarse [--offline]"""
 from __future__ import annotations
 
 import argparse
 
-from .agent import MODES, run
+from .agent import DECIDERS, LOOPS, run
 from .config import Config
 
 
@@ -42,11 +42,12 @@ def ask_user(question: str) -> str:
 def main():
     ap = argparse.ArgumentParser(prog="webjev", description="WebJev research agent")
     ap.add_argument("question")
-    ap.add_argument("--mode", choices=MODES, default="jev")
+    ap.add_argument("--decider", choices=DECIDERS, default="jev", help="who makes the control decisions")
+    ap.add_argument("--loop", choices=tuple(LOOPS), default="coarse", help="which actions the agent has")
     ap.add_argument("--offline", action="store_true", help="mock LLM, search and Jev (no keys needed)")
     args = ap.parse_args()
     cfg = Config.from_env(offline=True if args.offline else None)
-    record = run(args.question, args.mode, cfg, ask_user=ask_user, on_event=show)
+    record = run(args.question, decider=args.decider, loop=args.loop, cfg=cfg, ask_user=ask_user, on_event=show)
     print(f"\nTrace saved to {cfg.runs_dir}\\{record['id']}.json")
 
 

@@ -1,5 +1,6 @@
 """Offline tests (mock LLM, search and Jev).  Run:  python -m unittest discover tests"""
 import copy
+import json
 import os
 import sys
 import tempfile
@@ -11,9 +12,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from webjev import jev as J
 from webjev import tools
-from webjev.agent import AGENTS, MODES, Agent, DecisionLoopAgent, make_jev, run
+from webjev.agent import CONTROLLERS, DECIDERS, LOOPS, Agent, CoarseLoop, make_jev, run
 from webjev.config import Config
-from webjev.controllers import DECIDE_QUESTIONS, JevOrchestrator
+from webjev.controllers import DECIDE_QUESTIONS, Controller, JevController
 from webjev.llm import MockLLM
 from webjev.search import MockSearch
 from webjev.state import RunState
@@ -24,20 +25,22 @@ def cfg(**kw):
 
 
 class AgentLoop(unittest.TestCase):
-    def test_both_modes_search_then_answer(self):
-        for mode in ("jev", "baseline"):
-            rec = run("Do vaccines cause autism?", mode, cfg())
+    def test_both_deciders_search_then_answer(self):
+        for decider in DECIDERS:
+            rec = run("Do vaccines cause autism?", decider=decider, loop="coarse", cfg=cfg())
+            self.assertEqual((rec["decider"], rec["loop"]), (decider, "coarse"))
             self.assertIsNone(rec["error"])
             self.assertTrue(rec["answer"])
             m = rec["metrics"]
             self.assertEqual((m["searches"], m["pages_visited"], m["search_answer_cycles"]), (1, 2, 1))
             self.assertEqual(m["clarification_requests"], 0)
             self.assertEqual([e["action"] for e in rec["events"] if e["type"] == "decision"], ["search", "answer"])
-            self.assertEqual(m["jev_calls"] > 0, mode == "jev")
+            self.assertEqual(m["jev_calls"] > 0, decider == "jev")
 
     def test_clarification_round_trip(self):
         asked = []
-        rec = run("What is the best laptop?", "jev", cfg(), ask_user=lambda q: asked.append(q) or "for travel")
+        rec = run("What is the best laptop?", decider="jev", loop="coarse", cfg=cfg(),
+                  ask_user=lambda q: asked.append(q) or "for travel")
         self.assertEqual(len(asked), 1)
         self.assertEqual(rec["metrics"]["clarification_requests"], 1)
         self.assertEqual(rec["clarifications"][0]["answer"], "for travel")
@@ -45,40 +48,53 @@ class AgentLoop(unittest.TestCase):
                          ["clarify", "search", "answer"])
 
     def test_clarify_without_user_falls_back_to_search(self):
-        rec = run("What is the best laptop?", "baseline", cfg(max_steps=3))
+        rec = run("What is the best laptop?", decider="llm", loop="coarse", cfg=cfg(max_steps=3))
         first = next(e for e in rec["events"] if e["type"] == "decision")
         self.assertEqual((first["chosen"], first["action"]), ("clarify", "search"))
         self.assertEqual(rec["metrics"]["clarification_requests"], 0)
         self.assertTrue(rec["answer"])
 
     def test_search_budget_forces_answer(self):
-        rec = run("What is the best laptop?", "baseline", cfg(max_searches=1, max_steps=6))
+        rec = run("What is the best laptop?", decider="llm", loop="coarse", cfg=cfg(max_searches=1, max_steps=6))
         self.assertEqual(rec["metrics"]["searches"], 1)
         self.assertTrue(rec["answer"])
 
 
 class Agents(unittest.TestCase):
-    def test_registry_maps_modes_to_decision_loop_agents(self):
-        self.assertEqual(MODES, ("jev", "baseline"))
-        for mode, agent in AGENTS.items():
-            self.assertEqual(agent.mode, mode)
-            self.assertTrue(issubclass(agent, DecisionLoopAgent))
-        self.assertEqual(AGENTS["jev"].uses_jev, True)
-        self.assertEqual(AGENTS["baseline"].uses_jev, False)
+    def test_every_loop_has_a_controller_for_every_decider(self):
+        self.assertEqual(DECIDERS, ("llm", "jev"))
+        self.assertEqual(LOOPS, {"coarse": CoarseLoop})
+        for loop, agent in LOOPS.items():
+            self.assertEqual(agent.loop, loop)
+            for decider in DECIDERS:
+                self.assertIn((loop, decider), CONTROLLERS)
+
+    def test_controller_matches_decider(self):
+        rec = run("Do vaccines cause autism?", decider="llm", loop="coarse", cfg=cfg())
+        self.assertTrue(rec["backends"]["controller"].startswith("llm-controller("))
+        self.assertEqual(rec["metrics"]["jev_calls"], 0)
+        rec = run("Do vaccines cause autism?", decider="jev", loop="coarse", cfg=cfg())
+        self.assertTrue(rec["backends"]["controller"].startswith("jev-controller("))
 
     def test_interfaces_are_abstract(self):
-        for abstract in (Agent, DecisionLoopAgent):
-            with self.assertRaises(TypeError):
-                abstract(cfg())
+        with self.assertRaises(TypeError):
+            Agent(cfg(), "jev")
+        with self.assertRaises(TypeError):
+            Controller()
 
-    def test_unknown_mode_raises(self):
+    def test_unknown_decider_or_loop_raises(self):
         with self.assertRaises(ValueError):
-            run("q", "nonexistent", cfg())
+            run("q", decider="nonexistent", loop="coarse", cfg=cfg())
+        with self.assertRaisesRegex(ValueError, "isn't built yet"):
+            run("q", decider="jev", loop="tools", cfg=cfg())
+        with self.assertRaises(ValueError):
+            CoarseLoop(cfg(), "nonexistent")
 
     def test_backend_failure_is_recorded_not_raised(self):
         env = {k: v for k, v in os.environ.items() if k not in ("OPENAI_API_KEY", "SERPER_API_KEY")}
         with mock.patch.dict(os.environ, env, clear=True):
-            rec = run("q", "jev", Config(search_backend="serper", runs_dir=tempfile.mkdtemp()))
+            rec = run("q", decider="jev", loop="coarse",
+                      cfg=Config(search_backend="serper", runs_dir=tempfile.mkdtemp()))
         self.assertIsNotNone(rec["error"])
         self.assertIsNone(rec["answer"])
         self.assertEqual(rec["backends"], {})
@@ -133,6 +149,22 @@ class Tools(unittest.TestCase):
         self.assertEqual(self.st.searches[-1]["new_sources"], [])
         self.assertIn("returned no new sources", self.st.gaps[-1])
 
+    def test_digest_prompt_shows_the_in_progress_search(self):
+        digests = []
+
+        class RecordingLLM(MockLLM):
+            def json(self, task, system, prompt, schema, effort="low", meta=None):
+                if task == "digest":
+                    state = prompt.split("AGENT STATE:\n", 1)[1].split("\n\nNEW PAGES:", 1)[0]
+                    digests.append(json.loads(state))
+                return super().json(task, system, prompt, schema, effort, meta)
+
+        # snapshot() shares RunState's lists, so the loop's snapshot sees the search recorded mid-step
+        out = tools.search(RecordingLLM(), MockSearch(), self.st, self.cfg, self.st.snapshot(self.cfg))
+        self.assertEqual(len(digests), 1)
+        self.assertEqual(digests[0]["search_history"],
+                         [{"query": out.query, "new_sources": [s["id"] for s in out.new_sources]}])
+
 
 class FixedJev(J.JevBackend):
     def __init__(self, answers):
@@ -160,7 +192,7 @@ class JevLayer(unittest.TestCase):
                          "probabilities": {}},
             "ambiguous": {"noul": 0.1},
         }
-        d = JevOrchestrator(FixedJev(answers), min_answer_confidence=0.5).decide({})
+        d = JevController(FixedJev(answers), min_answer_confidence=0.5).decide({})
         self.assertEqual(d.action, "search")
         self.assertEqual(d.details["jev_choice"], "answer")
         self.assertAlmostEqual(d.evidence, 0.5)

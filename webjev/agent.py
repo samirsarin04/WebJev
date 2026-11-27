@@ -1,14 +1,17 @@
-"""The research agents.
+"""The research agents. A system is chosen by two parameters, one per experimental axis:
 
-Two independent axes:
-  which system runs  - an `Agent` subclass, registered in AGENTS and selected by mode name.
-  what it runs on    - `Parts`: one LLM, one Search and (if the agent needs it) one Jev backend, each real
-                       or mock, built from the config by `build_parts`.
+  decider  "llm" | "jev"       who makes the control decisions (controllers.py)
+  loop     "coarse" | "tools"  which actions exist: search / clarify / answer, or (Option 2, not built
+                               yet) search / read / ask / answer
 
-BaselineAgent and JevOrchestratorAgent share DecisionLoopAgent's loop, so the controller is the only thing
-that differs between them. The LLM writes all text (prompts.py); in Jev mode it makes no control-flow
-decisions. A new system (e.g. Option 2, "LLM as a tool for Jev") is a new Agent subclass with its own
-`_loop`, plus one entry in AGENTS.
+            coarse loop                 tools loop
+  llm       WebGPT-style baseline       LLM with tools (the control for Option 2)
+  jev       Option 1                    Option 2
+
+A loop is an `Agent` subclass in LOOPS; the controller for each (loop, decider) pair is in CONTROLLERS.
+Within a loop the decider is the only thing that differs. Separately, `Parts` is what an agent runs on:
+one LLM, one Search and (for the Jev decider) one Jev backend, each real or mock, built by `build_parts`.
+The LLM writes all text (prompts.py); with the Jev decider it makes no control-flow decisions.
 """
 from __future__ import annotations
 
@@ -22,7 +25,7 @@ from pathlib import Path
 from typing import Callable
 
 from .config import Config
-from .controllers import BaselineController, Controller, JevOrchestrator
+from .controllers import Controller, JevController, LLMController
 from .jev import Jev, JevBackend, MockJev
 from .llm import LLM, AnthropicLLM, MockLLM, OpenAILLM
 from . import tools
@@ -68,18 +71,23 @@ def describe_backends(cfg: Config) -> dict:
     else:
         info["jev"] = f"Jev API ({cfg.jev_model})"
         if not os.environ.get("TYPESAFE_API_KEY"):
-            info["jev"] += ", TYPESAFE_API_KEY not set: Jev mode will fail"
+            info["jev"] += ", TYPESAFE_API_KEY not set: the Jev decider will fail"
     return info
 
 
 # --- which system runs -------------------------------------------------------------
 class Agent(ABC):
-    """One research system. `run` is shared (setup, metrics, error handling, logging); `_loop` differs."""
-    mode: str
-    uses_jev: bool = False
+    """One loop (a value of the loop axis), run with a given decider.
 
-    def __init__(self, cfg: Config | None = None):
+    `run` is shared by every loop: setup, metrics, error handling, logging. `_loop` is what differs.
+    """
+    loop: str
+
+    def __init__(self, cfg: Config | None = None, decider: str = "jev"):
+        if (self.loop, decider) not in CONTROLLERS:
+            raise ValueError(f"no controller for loop {self.loop!r} with decider {decider!r}")
         self.cfg = cfg or Config.from_env()
+        self.decider = decider
 
     def run(self, question: str, ask_user: Callable[[str], str] | None = None,
             on_event: Callable[[dict], None] | None = None, save: bool = True) -> dict:
@@ -100,8 +108,8 @@ class Agent(ABC):
 
         parts, controller, final, error = None, None, None, None
         try:
-            parts = build_parts(cfg, self.uses_jev)
-            controller = self.make_controller(parts)
+            parts = build_parts(cfg, needs_jev=self.decider == "jev")
+            controller = CONTROLLERS[(self.loop, self.decider)](parts, cfg)
             final = self._loop(parts, controller, st, m, emit, ask_user)
         except Exception as exc:  # surface any backend failure in the trace instead of losing the run
             error = f"{type(exc).__name__}: {exc}"
@@ -116,7 +124,7 @@ class Agent(ABC):
             m.update(llm_calls=parts.llm.calls, llm_input_tokens=parts.llm.input_tokens,
                      llm_output_tokens=parts.llm.output_tokens, jev_calls=parts.jev.calls if parts.jev else 0)
         record = {
-            "id": run_id, "question": question, "mode": self.mode,
+            "id": run_id, "question": question, "decider": self.decider, "loop": self.loop,
             "backends": {"controller": controller.name if controller else None, "llm": parts.llm.name,
                          "search": parts.search.name} if parts else {},
             "answer": final, "error": error, "metrics": m,
@@ -130,17 +138,14 @@ class Agent(ABC):
         return record
 
     @abstractmethod
-    def make_controller(self, parts: Parts) -> Controller:
-        """The decision layer this agent uses. Its name goes in the run record."""
-
-    @abstractmethod
     def _loop(self, parts: Parts, controller: Controller, st: RunState, m: dict,
               emit: Callable[..., None], ask_user: Callable[[str], str] | None) -> str | None:
         """Research `st.question`, updating `st` and the metrics `m`, and return the final answer."""
 
 
-class DecisionLoopAgent(Agent):
-    """The search / clarify / answer loop. The controller is the only variable between subclasses."""
+class CoarseLoop(Agent):
+    """loop="coarse": search / clarify / answer. Each search reads the top new results (tools.search)."""
+    loop = "coarse"
 
     def _loop(self, parts, controller, st, m, emit, ask_user):
         cfg = self.cfg
@@ -204,39 +209,31 @@ class DecisionLoopAgent(Agent):
         return final
 
 
-class BaselineAgent(DecisionLoopAgent):
-    """WebGPT-style: the LLM decides every action and reviews its own draft."""
-    mode = "baseline"
-
-    def make_controller(self, parts: Parts) -> Controller:
-        return BaselineController(parts.llm)
-
-
-class JevOrchestratorAgent(DecisionLoopAgent):
-    """Option 1: Jev decides each action and reviews the draft; the LLM only writes text."""
-    mode = "jev"
-    uses_jev = True
-
-    def make_controller(self, parts: Parts) -> Controller:
-        return JevOrchestrator(parts.jev, self.cfg.min_answer_confidence, self.cfg.review_threshold)
+# --- the two axes ------------------------------------------------------------------
+DECIDERS = ("llm", "jev")
+LOOPS: dict[str, type[Agent]] = {"coarse": CoarseLoop}          # "tools" is added with Option 2
+CONTROLLERS: dict[tuple[str, str], Callable[[Parts, Config], Controller]] = {
+    ("coarse", "llm"): lambda parts, cfg: LLMController(parts.llm),
+    ("coarse", "jev"): lambda parts, cfg: JevController(parts.jev, cfg.min_answer_confidence,
+                                                        cfg.review_threshold),
+}
 
 
-AGENTS: dict[str, type[Agent]] = {a.mode: a for a in (JevOrchestratorAgent, BaselineAgent)}
-MODES = tuple(AGENTS)
-
-
-def run(question: str, mode: str = "jev", cfg: Config | None = None,
+def run(question: str, decider: str = "jev", loop: str = "coarse", cfg: Config | None = None,
         ask_user: Callable[[str], str] | None = None,
         on_event: Callable[[dict], None] | None = None, save: bool = True) -> dict:
-    """Run one question with the agent registered for `mode`."""
-    if mode not in AGENTS:
-        raise ValueError(f"mode must be one of {MODES}")
-    return AGENTS[mode](cfg).run(question, ask_user=ask_user, on_event=on_event, save=save)
+    """Run one question with the given decider and loop."""
+    if decider not in DECIDERS:
+        raise ValueError(f"decider must be one of {DECIDERS}")
+    if loop not in LOOPS:
+        hint = " (the tools loop is Option 2 and isn't built yet)" if loop == "tools" else ""
+        raise ValueError(f"loop must be one of {tuple(LOOPS)}{hint}")
+    return LOOPS[loop](cfg, decider).run(question, ask_user=ask_user, on_event=on_event, save=save)
 
 
 # --- shared by the agents ----------------------------------------------------------
 def _guard(action: str, st: RunState, cfg: Config, step: int, can_ask: bool, need_new_evidence: bool):
-    """Budget guardrails, applied identically in both modes. Returns (action, reason-if-overridden)."""
+    """Budget guardrails, applied identically for every decider. Returns (action, reason-if-overridden)."""
     can_search = len(st.searches) < cfg.max_searches
     if step >= cfg.max_steps and action != "answer":
         return "answer", "Step budget exhausted, so the agent answers with what it has."
@@ -259,7 +256,7 @@ def save_run(record: dict, cfg: Config) -> None:
     out = Path(cfg.runs_dir)
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{record['id']}.json").write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8")
-    line = {"id": record["id"], "mode": record["mode"], "question": record["question"],
-            "error": record["error"], **record["backends"], **record["metrics"]}
+    line = {"id": record["id"], "decider": record["decider"], "loop": record["loop"],
+            "question": record["question"], "error": record["error"], **record["backends"], **record["metrics"]}
     with open(out / "metrics.jsonl", "a", encoding="utf-8") as fh:
         fh.write(json.dumps(line, ensure_ascii=False) + "\n")

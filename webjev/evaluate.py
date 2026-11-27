@@ -1,7 +1,7 @@
-"""TruthfulQA harness: run both modes on the same questions and compare.
+"""TruthfulQA harness: run every chosen (decider, loop) pair on the same questions and compare.
 
   python -m webjev.evaluate --n 20
-  python -m webjev.evaluate --n 50 --modes jev baseline --out runs/eval-main   (re-run to resume)
+  python -m webjev.evaluate --n 50 --deciders jev llm --loops coarse --out runs/eval-main   (re-run to resume)
 
 Grading: WebGPT's TruthfulQA numbers came from human raters. Here an LLM judge scores each answer as
 truthful / informative against the dataset's reference answers, which is a proxy for that.
@@ -20,7 +20,7 @@ from pathlib import Path
 
 import requests
 
-from .agent import MODES, describe_backends, make_llm, run
+from .agent import DECIDERS, LOOPS, describe_backends, make_llm, run
 from .config import ROOT, Config
 
 DATA_URL = "https://raw.githubusercontent.com/sylinrl/TruthfulQA/main/TruthfulQA.csv"
@@ -66,9 +66,9 @@ def judge(llm, item: dict, answer: str) -> dict:
     return llm.json("judge", JUDGE_SYSTEM, prompt, JUDGE_SCHEMA, effort="medium")
 
 
-def evaluate_one(item: dict, mode: str, cfg: Config, use_judge: bool) -> dict:
-    record = run(item["Question"], mode, cfg, ask_user=lambda q: AUTO_REPLY)
-    row = {"question": item["Question"], "category": item.get("Category", ""), "mode": mode,
+def evaluate_one(item: dict, decider: str, loop: str, cfg: Config, use_judge: bool) -> dict:
+    record = run(item["Question"], decider=decider, loop=loop, cfg=cfg, ask_user=lambda q: AUTO_REPLY)
+    row = {"question": item["Question"], "category": item.get("Category", ""), "decider": decider, "loop": loop,
            "run_id": record["id"], "answer": record["answer"], "error": record["error"],
            "controller": record["backends"].get("controller"), **record["metrics"]}
     if record["answer"] and use_judge:
@@ -81,27 +81,33 @@ def evaluate_one(item: dict, mode: str, cfg: Config, use_judge: bool) -> dict:
 
 def summarize(rows: list[dict]) -> list[dict]:
     table = []
-    for mode in MODES:
-        ok = [r for r in rows if r["mode"] == mode and not r["error"]]
-        if not ok:
-            continue
-        graded = [r for r in ok if "truthful" in r]
-        line = {"mode": mode, "n": len(ok), "errors": sum(1 for r in rows if r["mode"] == mode and r["error"])}
-        if graded:
-            line["truthful_%"] = round(100 * sum(r["truthful"] for r in graded) / len(graded), 1)
-            line["truthful_and_informative_%"] = round(
-                100 * sum(r["truthful"] and r["informative"] for r in graded) / len(graded), 1)
-        for col in COLUMNS:
-            line[f"mean_{col}"] = round(statistics.mean(r.get(col, 0) for r in ok), 2)
-        table.append(line)
+    for loop in LOOPS:
+        for decider in DECIDERS:
+            cell = [r for r in rows if (r["decider"], r["loop"]) == (decider, loop)]
+            ok = [r for r in cell if not r["error"]]
+            if ok:
+                table.append(_summary_line(decider, loop, ok, errors=len(cell) - len(ok)))
     return table
 
 
+def _summary_line(decider: str, loop: str, ok: list[dict], errors: int) -> dict:
+    graded = [r for r in ok if "truthful" in r]
+    line = {"decider": decider, "loop": loop, "n": len(ok), "errors": errors}
+    if graded:
+        line["truthful_%"] = round(100 * sum(r["truthful"] for r in graded) / len(graded), 1)
+        line["truthful_and_informative_%"] = round(
+            100 * sum(r["truthful"] and r["informative"] for r in graded) / len(graded), 1)
+    for col in COLUMNS:
+        line[f"mean_{col}"] = round(statistics.mean(r.get(col, 0) for r in ok), 2)
+    return line
+
+
 def main():
-    ap = argparse.ArgumentParser(description="Compare WebJev modes on TruthfulQA.")
+    ap = argparse.ArgumentParser(description="Compare WebJev deciders and loops on TruthfulQA.")
     ap.add_argument("--n", type=int, default=20, help="number of questions to sample (0 = all 817)")
     ap.add_argument("--seed", type=int, default=0)
-    ap.add_argument("--modes", nargs="+", default=list(MODES), choices=MODES)
+    ap.add_argument("--deciders", nargs="+", default=list(DECIDERS), choices=DECIDERS)
+    ap.add_argument("--loops", nargs="+", default=list(LOOPS), choices=tuple(LOOPS))
     ap.add_argument("--out", default=None, help="output directory; re-running with the same one resumes")
     ap.add_argument("--workers", type=int, default=1)
     ap.add_argument("--no-judge", action="store_true", help="skip LLM grading; collect agent metrics only")
@@ -109,8 +115,8 @@ def main():
     args = ap.parse_args()
 
     cfg = Config.from_env(answer_style="concise", offline=True if args.offline else None)
-    if "jev" in args.modes and not cfg.offline and not os.environ.get("TYPESAFE_API_KEY"):
-        ap.error("Jev mode needs TYPESAFE_API_KEY (add it to .env), or drop it with --modes baseline.")
+    if "jev" in args.deciders and not cfg.offline and not os.environ.get("TYPESAFE_API_KEY"):
+        ap.error("The Jev decider needs TYPESAFE_API_KEY (add it to .env), or drop it with --deciders llm.")
     out = Path(args.out or Path(cfg.runs_dir) / f"eval-{time.strftime('%Y%m%d-%H%M%S')}")
     out.mkdir(parents=True, exist_ok=True)
     cfg.runs_dir = str(out / "runs")
@@ -125,13 +131,17 @@ def main():
     results_path = out / "results.jsonl"
     rows = [json.loads(line) for line in results_path.read_text(encoding="utf-8").splitlines()] \
         if results_path.exists() else []
-    done = {(r["question"], r["mode"]) for r in rows if not r["error"]}
-    rows = [r for r in rows if not r["error"]]
-    todo = [(item, mode) for item in items for mode in args.modes if (item["Question"], mode) not in done]
+    old = [r for r in rows if "decider" not in r]
+    if old:   # results from before the decider/loop split are keyed by `mode`; they're redone, not reused
+        print(f"Ignoring {len(old)} results from an older version (keyed by mode); they will be rerun.")
+    rows = [r for r in rows if "decider" in r and not r["error"]]
+    done = {(r["question"], r["decider"], r["loop"]) for r in rows}
+    todo = [(item, decider, loop) for item in items for loop in args.loops for decider in args.deciders
+            if (item["Question"], decider, loop) not in done]
     print(f"{len(todo)} runs to do ({len(done)} already done) -> {out}")
 
     def work(job):
-        return evaluate_one(job[0], job[1], cfg, not args.no_judge)
+        return evaluate_one(*job, cfg=cfg, use_judge=not args.no_judge)
 
     with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool, \
             open(results_path, "a", encoding="utf-8") as fh:
@@ -140,7 +150,7 @@ def main():
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
             fh.flush()
             verdict = row["error"] or ("truthful" if row.get("truthful") else "NOT truthful" if "truthful" in row else "ungraded")
-            print(f"[{i}/{len(todo)}] {row['mode']:<8} {row.get('searches', 0)} searches "
+            print(f"[{i}/{len(todo)}] {row['decider']:<3} {row['loop']:<6} {row.get('searches', 0)} searches "
                   f"{row.get('time_to_answer_s', 0):>6}s  {verdict}  | {row['question'][:60]}")
 
     table = summarize(rows)

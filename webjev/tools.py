@@ -6,7 +6,7 @@ Building blocks, shared by every agent:
   read_pages  - open given results, add them as sources, and digest them
   clarify     - the LLM writes a clarifying question and the user is asked
 
-DecisionLoopAgent's search step is `search`: run_query, then read_pages on the top new results. An agent
+CoarseLoop's search step is `search`: run_query, then read_pages on the top new results. An agent
 that lets Jev choose what to read (Option 2) calls run_query and read_pages as separate actions instead.
 
 Answering needs no tool of its own: the loop calls `prompts.write_answer` and runs the review itself,
@@ -74,7 +74,7 @@ def read_pages(llm: LLM, searcher: Search, st: RunState, cfg: Config, snap: dict
     return ReadOutcome(pages_read=pages_read, sources=added)
 
 
-# --- DecisionLoopAgent's search step ---------------------------------------------------
+# --- CoarseLoop's search step --------------------------------------------------------
 @dataclass
 class SearchOutcome:
     query: str
@@ -89,8 +89,12 @@ def search(llm: LLM, searcher: Search, st: RunState, cfg: Config, snap: dict) ->
     Adds the new sources, the search and the updated information gaps to `st`.
     """
     q = run_query(llm, searcher, st, cfg, snap)
-    read = read_pages(llm, searcher, st, cfg, snap, q.new_results[:cfg.pages_per_search])
-    st.searches.append({"query": q.query, "new_sources": [s.id for s in read.sources]})
+    to_read = q.new_results[:cfg.pages_per_search]
+    # Record the search before reading: the digest prompt shows this search in `search_history`, because
+    # `snap` shares RunState's lists. read_pages adds one source per result, so the new ids are known now.
+    first_id = len(st.sources) + 1
+    st.searches.append({"query": q.query, "new_sources": list(range(first_id, first_id + len(to_read)))})
+    read = read_pages(llm, searcher, st, cfg, snap, to_read)
     if not read.sources:
         st.gaps.append(f"The search '{q.query}' returned no new sources.")
     return SearchOutcome(query=q.query, n_results=len(q.results), pages_read=read.pages_read,

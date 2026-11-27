@@ -8,7 +8,7 @@ from pathlib import Path
 
 from flask import Flask, jsonify, request, send_from_directory
 
-from .agent import MODES, describe_backends, run
+from .agent import DECIDERS, LOOPS, describe_backends, run
 from .config import Config
 
 STATIC = Path(__file__).parent / "static"
@@ -31,9 +31,10 @@ class Session:
             return "(no response)"
 
 
-def _worker(session: Session, question: str, mode: str):
+def _worker(session: Session, question: str, decider: str, loop: str):
     try:
-        run(question, mode, Config.from_env(), ask_user=session.ask_user, on_event=session.events.append)
+        run(question, decider=decider, loop=loop, cfg=Config.from_env(), ask_user=session.ask_user,
+            on_event=session.events.append)
     finally:
         session.done = True
 
@@ -45,18 +46,20 @@ def index():
 
 @app.get("/api/info")
 def info():
-    return jsonify(describe_backends(Config.from_env()))
+    return jsonify({**describe_backends(Config.from_env()), "deciders": list(DECIDERS), "loops": list(LOOPS)})
 
 
 @app.post("/api/runs")
 def start_run():
     body = request.get_json(force=True, silent=True) or {}
-    question, mode = (body.get("question") or "").strip(), body.get("mode")
-    if not question or mode not in MODES:
-        return jsonify(error="Need a question and mode 'jev' or 'baseline'."), 400
+    question = (body.get("question") or "").strip()
+    decider, loop = body.get("decider"), body.get("loop")
+    if not question or decider not in DECIDERS or loop not in LOOPS:
+        return jsonify(error=f"Need a question, a decider ({' or '.join(DECIDERS)}) "
+                             f"and a loop ({' or '.join(LOOPS)})."), 400
     sid = uuid.uuid4().hex
     SESSIONS[sid] = session = Session()
-    threading.Thread(target=_worker, args=(session, question, mode), daemon=True).start()
+    threading.Thread(target=_worker, args=(session, question, decider, loop), daemon=True).start()
     return jsonify(id=sid)
 
 
