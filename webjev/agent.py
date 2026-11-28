@@ -27,7 +27,7 @@ from typing import Callable
 from .config import Config
 from .controllers import Controller, JevController, LLMController
 from .jev import Jev, JevBackend, MockJev
-from .llm import LLM, AnthropicLLM, MockLLM, OpenAILLM
+from .llm import LLM, AnthropicLLM, MockLLM, OllamaLLM, OpenAILLM
 from . import tools
 from .prompts import write_answer
 from .search import Search, make_search
@@ -46,6 +46,8 @@ def make_llm(cfg: Config) -> LLM:
     if cfg.offline:
         return MockLLM()
     provider, model = cfg.resolved_llm()
+    if provider == "ollama":
+        return OllamaLLM(model)
     return OpenAILLM(model) if provider == "openai" else AnthropicLLM(model)
 
 

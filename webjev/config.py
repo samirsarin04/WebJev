@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-DEFAULT_MODELS = {"openai": "gpt-5.6-sol", "anthropic": "claude-opus-5-5"}
+DEFAULT_MODELS = {"openai": "gpt-5.6-sol", "anthropic": "claude-opus-5-5", "ollama": "qwen2.5:3b"}
 
 # Models that accept the server-side refusal fallback parameter.
 FALLBACK_MODELS = {
@@ -43,7 +43,7 @@ def _env(name: str, default, cast=str):
 class Config:
     # --- backends -----------------------------------------------------------
     offline: bool = False              # use mock LLM / search / Jev (no network, no keys)
-    llm_provider: str = "auto"         # auto | openai | anthropic  (auto: OpenAI if OPENAI_API_KEY is set)
+    llm_provider: str = "auto"         # auto | ollama | openai | anthropic  (auto: OpenAI key, else Anthropic key, else local Ollama)
     llm_model: str = ""                # empty = the provider's default below
     jev_model: str = "jev-latest"      # pin (e.g. jev-1.13.0) once thresholds are tuned
     jev_url: str = "https://api.typesafe.ai/v1/systemone"
@@ -92,8 +92,12 @@ class Config:
         """(provider, model) actually in use."""
         provider = self.llm_provider
         if provider == "auto":
-            provider = "openai" if os.environ.get("OPENAI_API_KEY") or not os.environ.get("ANTHROPIC_API_KEY") \
-                else "anthropic"
+            if os.environ.get("OPENAI_API_KEY"):
+                provider = "openai"
+            elif os.environ.get("ANTHROPIC_API_KEY"):
+                provider = "anthropic"
+            else:
+                provider = "ollama"
         return provider, self.llm_model or DEFAULT_MODELS[provider]
 
     def public(self) -> dict:

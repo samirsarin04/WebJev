@@ -28,7 +28,7 @@ copy .env.example .env      # then fill in the keys
 | Key | Needed for | Without it |
 |---|---|---|
 | `TYPESAFE_API_KEY` | the Jev decider | `--decider jev` fails with a clear error; `--decider llm` and `--offline` (mock Jev) still work |
-| `OPENAI_API_KEY` | the writer LLM, the LLM decider, the eval judge (default model `gpt-5.6-sol`; change with `WEBJEV_LLM_MODEL`). `ANTHROPIC_API_KEY` works instead | only `--offline` works |
+| `OPENAI_API_KEY` | only if `WEBJEV_LLM_PROVIDER=openai`. By default the writer LLM, the LLM decider and the eval judge run locally on `qwen2.5:3b` through Ollama (`brew install ollama && brew services start ollama && ollama pull qwen2.5:3b`). `ANTHROPIC_API_KEY` with `WEBJEV_LLM_PROVIDER=anthropic` also works | the local Ollama model is used |
 | `SERPER_API_KEY` | web search (Google results via serper.dev) | DuckDuckGo scraping is tried; it was blocked on the dev machine and is unreliable in general |
 
 ## Run
@@ -84,7 +84,7 @@ is the only variable.
 | `webjev/prompts.py` | every prompt the writer LLM sees: search queries, page digests, clarifying questions, answers |
 | `webjev/controllers.py` | the decider axis: `LLMController` and `JevController` for the coarse loop |
 | `webjev/jev.py` | Jev client (`POST /v1/systemone`) and the offline mock |
-| `webjev/llm.py` | OpenAI and Anthropic clients, and the mock |
+| `webjev/llm.py` | Ollama (local), OpenAI and Anthropic clients, and the mock |
 | `webjev/search.py` | Serper / DuckDuckGo search, page fetching |
 | `webjev/server.py`, `static/index.html` | the UI |
 | `webjev/evaluate.py` | TruthfulQA harness |

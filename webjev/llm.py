@@ -6,6 +6,9 @@ answer without a network; `meta` carries the structured inputs for the mock and 
 from __future__ import annotations
 
 import json
+import os
+
+import requests
 
 from .config import FALLBACK_MODELS
 
@@ -150,6 +153,63 @@ class OpenAILLM(LLM):
 
     def json(self, task, system, prompt, schema, effort="low", meta=None):
         raw = self._call(task, system, prompt, schema)
+        try:
+            return json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise LLMError(f"Model returned invalid JSON for task '{task}': {raw[:200]}") from exc
+
+
+class OllamaLLM(LLM):
+    """A local model served by Ollama (native /api/chat), with schema-constrained JSON output.
+
+    Same local settings as my_version: temperature 0, an 8K context window (Ollama's default would
+    truncate our prompts), and a capped output length.
+    """
+
+    def __init__(self, model: str):
+        super().__init__()
+        self.model = model
+        self.name = f"ollama/{model}"
+        self.url = os.environ.get("WEBJEV_OLLAMA_URL", "http://localhost:11434").rstrip("/") + "/api/chat"
+        self.options = {
+            "temperature": float(os.environ.get("WEBJEV_OLLAMA_TEMPERATURE", "0")),
+            "num_ctx": int(os.environ.get("WEBJEV_OLLAMA_NUM_CTX", "8192")),
+            "num_predict": int(os.environ.get("WEBJEV_OLLAMA_MAX_TOKENS", "2048")),
+        }
+        self.timeout = float(os.environ.get("WEBJEV_OLLAMA_TIMEOUT", "600"))
+
+    def _call(self, system: str, prompt: str, schema: dict | None) -> str:
+        payload = {
+            "model": self.model,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
+            "stream": False,
+            "options": self.options,
+        }
+        if schema is not None:
+            payload["format"] = schema   # constrained decoding: the reply always matches the schema
+        try:
+            resp = requests.post(self.url, json=payload, timeout=self.timeout)
+        except requests.RequestException as exc:
+            raise LLMError(f"Could not reach Ollama at {self.url}. Is it running "
+                           f"(`brew services start ollama`)? ({exc})") from exc
+        if resp.status_code == 404:
+            raise LLMError(f"Ollama does not have the model '{self.model}'. Run `ollama pull {self.model}` "
+                           "or set WEBJEV_LLM_MODEL in .env.")
+        if resp.status_code != 200:
+            raise LLMError(f"Ollama error {resp.status_code}: {resp.text[:300]}")
+        data = resp.json()
+        self.calls += 1
+        self.input_tokens += data.get("prompt_eval_count", 0)
+        self.output_tokens += data.get("eval_count", 0)
+        if data.get("done_reason") == "length":
+            raise LLMError("The model's reply was cut off at its output limit (WEBJEV_OLLAMA_MAX_TOKENS).")
+        return (data.get("message", {}).get("content") or "").strip()
+
+    def text(self, task, system, prompt, effort="low", meta=None):
+        return self._call(system, prompt, None)
+
+    def json(self, task, system, prompt, schema, effort="low", meta=None):
+        raw = self._call(system, prompt, schema)
         try:
             return json.loads(raw)
         except json.JSONDecodeError as exc:
