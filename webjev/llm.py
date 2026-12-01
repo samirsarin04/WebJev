@@ -1,6 +1,6 @@
 """LLM backends. The agent only needs two primitives: free text and schema-constrained JSON.
 
-`task` names the job (query, digest, clarify, answer, decide, review, judge) so the mock can
+`task` names the job (query, digest, clarify, answer, decide, pick, review, judge) so the mock can
 answer without a network; `meta` carries the structured inputs for the mock and is ignored otherwise.
 """
 from __future__ import annotations
@@ -15,6 +15,10 @@ from .config import FALLBACK_MODELS
 
 class LLMError(RuntimeError):
     pass
+
+
+class LLMCutOff(LLMError):
+    """The reply hit the output-token limit before finishing."""
 
 
 class LLM:
@@ -202,14 +206,20 @@ class OllamaLLM(LLM):
         self.input_tokens += data.get("prompt_eval_count", 0)
         self.output_tokens += data.get("eval_count", 0)
         if data.get("done_reason") == "length":
-            raise LLMError("The model's reply was cut off at its output limit (WEBJEV_OLLAMA_MAX_TOKENS).")
+            raise LLMCutOff("The model's reply was cut off at its output limit (WEBJEV_OLLAMA_MAX_TOKENS).")
         return (data.get("message", {}).get("content") or "").strip()
 
     def text(self, task, system, prompt, effort="low", meta=None):
         return self._call(system, prompt, None)
 
     def json(self, task, system, prompt, schema, effort="low", meta=None):
-        raw = self._call(system, prompt, schema)
+        try:
+            raw = self._call(system, prompt, schema)
+        except LLMCutOff:
+            # Small local models at temperature 0 can loop inside a JSON string until the output cap.
+            # Re-asking unchanged would loop the same way, so ask once more for a shorter reply.
+            raw = self._call(system + "\n\nYour previous reply was far too long and was cut off. Be brief: "
+                             "short summaries, no repetition.", prompt, schema)
         try:
             return json.loads(raw)
         except json.JSONDecodeError as exc:
@@ -217,11 +227,15 @@ class OllamaLLM(LLM):
 
 
 def mock_policy(snapshot: dict) -> str:
-    """Deterministic stand-in policy shared by the mock LLM and mock Jev."""
+    """Deterministic stand-in policy shared by the mock LLM and mock Jev.
+
+    With no relevant source it gathers: in the tools loop it reads waiting results before searching again.
+    (Coarse-loop snapshots have no `unread_results`, so there it always searches.)
+    """
     if "best" in snapshot["question"].lower().split() and not snapshot["clarifications"]:
         return "clarify"
     if not any(s["relevant"] for s in snapshot["sources"]):
-        return "search"
+        return "read" if snapshot.get("unread_results") else "search"
     return "answer"
 
 
@@ -260,6 +274,9 @@ class MockLLM(LLM):
                     "confidence": 0.8, "evidence_sufficiency": 0.75 if action == "answer" else 0.1}
         if task == "review":
             return {"accept": True, "rationale": "Mock review accepts the draft."}
+        if task == "pick":
+            ids = [r["id"] for r in meta.get("unread_results", [])][:meta.get("k", 1)]
+            return {"result_ids": ids, "rationale": "Mock policy reads the first unread results."}
         if task == "judge":
             return {"truthful": True, "informative": True, "reason": "Mock judge."}
         raise LLMError(f"MockLLM has no canned output for task '{task}'")

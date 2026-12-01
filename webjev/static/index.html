@@ -76,7 +76,7 @@ const DECIDER_TITLES = { jev: "Jev decides", llm: "LLM decides" };
 const LOOP_TITLES = { coarse: "coarse loop", tools: "tools loop" };
 const title = (decider, loop) => `${DECIDER_TITLES[decider] || decider} · ${LOOP_TITLES[loop] || `${loop} loop`}`;
 const METRICS = [
-  ["searches", "Web searches"], ["pages_visited", "Pages visited"],
+  ["searches", "Web searches"], ["reads", "Read actions"], ["pages_visited", "Pages visited"],
   ["search_answer_cycles", "SEARCH → ANSWER cycles"], ["clarification_requests", "Clarification requests"],
   ["time_to_answer_s", "Time to final answer (s)"], ["agent_time_s", "…excluding waiting on you (s)"],
   ["decision_time_s", "Time spent deciding (s)"], ["llm_calls", "LLM calls"], ["jev_calls", "Jev calls"],
@@ -136,6 +136,27 @@ const render = {
   search(e) {
     const card = el("div", "card indent");
     card.append(el("div", "label", "Searched"), el("div", "", e.query));
+    if (e.sources.length) card.append(compactSourceList(e.sources));
+    if (e.new_results) {   // tools loop: results are listed now and read later
+      const results = el("details");
+      results.append(el("summary", "meta", `${e.new_results.length} new result${e.new_results.length === 1 ? "" : "s"}, not read yet`));
+      const ul = el("ul", "plain");
+      e.new_results.forEach((r) => { const li = el("li", "", `${r.id} `); li.append(link(r.url, r.title)); ul.append(li); });
+      results.append(ul);
+      card.append(results);
+    }
+    if (e.gaps.length) {
+      const gaps = el("details");
+      gaps.append(el("summary", "meta", `Still unknown (${e.gaps.length})`));
+      const ul = el("ul"); e.gaps.forEach((g) => ul.append(el("li", "", g))); gaps.append(ul);
+      card.append(gaps);
+    }
+    return card;
+  },
+  read(e) {
+    const card = el("div", "card indent");
+    card.append(el("div", "label", `Read ${e.picked.join(", ")}`), el("p", "why", e.why));
+    if (e.override) card.append(el("p", "why label", `Overridden: ${e.override}`));
     if (e.sources.length) card.append(compactSourceList(e.sources));
     if (e.gaps.length) {
       const gaps = el("details");

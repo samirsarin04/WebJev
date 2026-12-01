@@ -49,13 +49,13 @@ class Config:
     jev_url: str = "https://api.typesafe.ai/v1/systemone"
     search_backend: str = "auto"       # auto | serper | ddg | mock  (auto: Serper if SERPER_API_KEY is set)
 
-    # --- agent budgets (identical in both modes, so only the decider differs) ---
-    max_steps: int = 8
+    # --- agent budgets (identical for every decider and loop) ---------------------
+    max_steps: int = 8                 # the same step limit in both loops (a tools-loop read is a step too)
     max_searches: int = 4
     max_clarifications: int = 2
     max_answer_attempts: int = 2       # drafts; a rejected draft sends the agent back to search
     results_per_search: int = 5
-    pages_per_search: int = 2          # new pages opened and read per search
+    pages_per_search: int = 2          # pages opened per search (coarse loop) or per read action (tools loop)
     max_page_chars: int = 8000         # page text passed to the LLM is cut to this length
     require_search: bool = True        # no answer before at least one search (answers must be cited)
 
@@ -99,6 +99,11 @@ class Config:
             else:
                 provider = "ollama"
         return provider, self.llm_model or DEFAULT_MODELS[provider]
+
+    def page_budget(self) -> int:
+        """Most pages a run may open. The coarse loop's cap is implicit (pages per search x searches); the
+        tools loop gets the same number so both loops have equal research resources."""
+        return self.max_searches * self.pages_per_search
 
     def public(self) -> dict:
         return asdict(self)

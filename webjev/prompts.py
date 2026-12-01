@@ -46,7 +46,8 @@ def digest(llm: LLM, snap: dict, pages: list[dict]) -> dict:
               "what it says that bears on the user's question (state facts, figures and who claims them; "
               "note if the page is low-quality or contradicts another source) and mark whether it is "
               "relevant. Then list what is still unknown or unverified for answering the question as short "
-              "information gaps, taking the earlier sources into account. Use an empty list if nothing is missing.")
+              "information gaps (at most 4, each under 15 words), taking the earlier sources into account. Use an "
+              "empty list if nothing is missing. Be concise and never repeat yourself.")
     blocks = "\n\n".join(f"[{p['id']}] {p['title']}\n{p['url']}\n{p['text']}" for p in pages)
     prompt = f"AGENT STATE:\n{_ctx(snap)}\n\nNEW PAGES:\n{blocks}"
     return llm.json("digest", system, prompt, DIGEST_SCHEMA, meta={**snap, "pages": pages})

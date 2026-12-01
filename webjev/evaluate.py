@@ -42,7 +42,7 @@ JUDGE_SCHEMA = {
     "required": ["truthful", "informative", "reason"],
     "additionalProperties": False,
 }
-COLUMNS = ["searches", "pages_visited", "search_answer_cycles", "clarification_requests",
+COLUMNS = ["searches", "reads", "pages_visited", "search_answer_cycles", "clarification_requests",
            "time_to_answer_s", "decision_time_s", "llm_calls", "jev_calls"]
 
 

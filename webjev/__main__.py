@@ -1,4 +1,4 @@
-"""Command line:  python -m webjev "your question" --decider jev|llm --loop coarse [--offline]"""
+"""Command line:  python -m webjev "your question" --decider jev|llm --loop coarse|tools [--offline]"""
 from __future__ import annotations
 
 import argparse
@@ -17,6 +17,16 @@ def show(event: dict) -> None:
             print(f"  overridden: {event['override']}")
     elif kind == "search":
         print(f"  query: {event['query']}")
+        for src in event["sources"]:
+            print(f"    [{src['id']}] {src['title']} - {src['url']}")
+        for res in event.get("new_results", []):      # tools loop: results listed, not read yet
+            print(f"    {res['id']}: {res['title']} - {res['url']}")
+        for gap in event["gaps"]:
+            print(f"    gap: {gap}")
+    elif kind == "read":
+        print(f"  read {', '.join(event['picked'])}: {event['why']}")
+        if event["override"]:
+            print(f"  overridden: {event['override']}")
         for src in event["sources"]:
             print(f"    [{src['id']}] {src['title']} - {src['url']}")
         for gap in event["gaps"]:

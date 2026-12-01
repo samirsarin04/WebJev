@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from .config import Config
-from .llm import LLM
+from .llm import LLM, LLMError
 from .prompts import digest, write_clarification, write_query
 from .search import Search
 from .state import RunState, Source
@@ -64,7 +64,14 @@ def read_pages(llm: LLM, searcher: Search, st: RunState, cfg: Config, snap: dict
         added.append(src)
         pages.append({"id": src.id, "title": src.title, "url": src.url, "text": text or r["snippet"]})
     if pages:
-        out = digest(llm, snap, pages)
+        try:
+            out = digest(llm, snap, pages)
+        except LLMError:
+            # Keep the run going: use each page's search snippet as its summary and keep the old gaps.
+            snippets = {r["url"]: r["snippet"] for r in results}
+            for src in added:
+                src.summary, src.relevant = snippets.get(src.url, ""), True
+            return ReadOutcome(pages_read=pages_read, sources=added)
         by_id = {s.id: s for s in st.sources}
         for item in out["sources"]:
             if item["id"] in by_id:
