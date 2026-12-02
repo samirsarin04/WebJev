@@ -29,7 +29,7 @@ from .controllers import (Controller, JevController, JevToolController, LLMContr
                           ToolController, kept_passage_ids)
 from .jev import Jev, JevBackend, MockJev
 from .llm import LLM, AnthropicLLM, MockLLM, OllamaLLM, OpenAILLM
-from . import tools
+from . import checks, tools
 from .prompts import write_answer
 from .search import Search, make_search
 from .state import Pick, RunState
@@ -190,7 +190,7 @@ class CoarseLoop(Agent):
                 final = draft
                 break
         if final is None:
-            final = draft or write_answer(parts.llm, st.snapshot(cfg), cfg.answer_style)
+            final = draft or _write_answer(parts, cfg, st.snapshot(cfg))[0]
         return final
 
 
@@ -277,8 +277,7 @@ class ToolLoop(Agent):
                 final = draft
                 break
         if final is None:
-            final = draft or write_answer(parts.llm, self._writer_context(controller, st, m, "answer")[0],
-                                          cfg.answer_style)
+            final = draft or _write_answer(parts, cfg, self._writer_context(controller, st, m, "answer")[0])[0]
         return final
 
     def _writer_context(self, controller: ToolController, st: RunState, m: dict, purpose: str) -> tuple[dict, Pick]:
@@ -333,11 +332,24 @@ def _clarify_step(parts: Parts, snap: dict, st: RunState, m: dict, emit: Callabl
     emit("clarify_answer", step=step, answer=got.reply)
 
 
+NO_SUPPORT = "The sources found don't support a confident answer to this question."
+
+
+def _write_answer(parts: Parts, cfg: Config, view: dict, rejected: str | None = None) -> tuple[str, list[str]]:
+    """Write the answer from `view` as cited sentences, drop those that fail the code checks
+    (checks.check_answer), and render the rest. Returns (answer text, why each sentence was dropped).
+    The same in every cell."""
+    sentences = write_answer(parts.llm, view, cfg.answer_style, rejected=rejected)
+    kept, dropped = checks.check_answer(sentences, view)
+    return checks.render(kept) or NO_SUPPORT, dropped
+
+
 def _draft_step(parts: Parts, controller: Controller, cfg: Config, snap: dict, st: RunState, m: dict,
                 emit: Callable[..., None], step: int, prev_draft: str | None, rejected: bool,
                 gathered_since_draft: bool, can_gather: bool, view: dict | None = None,
                 context: Pick | None = None) -> tuple[str, bool]:
-    """The answer action: write a draft and, if it can still be improved, review it.
+    """The answer action: write a draft (`_write_answer`: cited sentences, code-checked) and, if it can still
+    be improved, review it.
 
     The coarse loop writes from `snap` and reviews against the full state. The tools loop passes `view`,
     the passages the decider chose (`context` records that choice): the draft is written from it and
@@ -346,12 +358,12 @@ def _draft_step(parts: Parts, controller: Controller, cfg: Config, snap: dict, s
     Returns (draft, accepted). A draft is reviewed only while another attempt is allowed and the loop can
     still gather evidence (`can_gather`); otherwise it is final. A rejected draft adds a gap.
     """
-    draft = write_answer(parts.llm, view if view is not None else snap, cfg.answer_style,
-                         rejected=prev_draft if rejected else None)
+    draft, dropped = _write_answer(parts, cfg, view if view is not None else snap,
+                                   rejected=prev_draft if rejected else None)
     m["answer_attempts"] += 1
     if gathered_since_draft:
         m["search_answer_cycles"] += 1
-    emit("draft", step=step, attempt=m["answer_attempts"], answer=draft,
+    emit("draft", step=step, attempt=m["answer_attempts"], answer=draft, dropped=dropped,
          **({"context": context.ids, "context_why": context.rationale} if context else {}))
     can_retry = m["answer_attempts"] < cfg.max_answer_attempts and step < cfg.max_steps and can_gather
     if not can_retry:

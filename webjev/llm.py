@@ -278,9 +278,6 @@ class MockLLM(LLM):
             return question if n == 0 else f"{question} evidence {n + 1}"
         if task == "clarify":
             return "What do you mean by 'best' - which criteria matter most to you?"
-        if task == "answer":
-            cites = "".join(f"[{s['id']}]" for s in meta.get("sources", [])[:2])
-            return f"(offline mock answer) Based on the retrieved sources, here is an answer to: {question} {cites}"
         return "(mock text)"
 
     def json(self, task, system, prompt, schema, effort="low", meta=None):
@@ -307,6 +304,11 @@ class MockLLM(LLM):
         if task == "context":   # the first `limit` kept passages
             ids = [p["id"] for s in meta.get("sources", []) for p in (s.get("passages") or [])]
             return {"passage_ids": ids[:meta["limit"]], "rationale": "Mock policy shows the first passages."}
+        if task == "answer":
+            question = meta.get("question", "the question")
+            return {"sentences": [{"text": f"(offline mock answer) Based on the retrieved sources, here is an "
+                                           f"answer to: {question}",
+                                   "cites": [s["id"] for s in meta.get("sources", [])[:2]]}]}
         if task == "decide":
             action = mock_policy(meta)
             return {"action": action, "rationale": f"Mock policy chose {action}.",

@@ -79,16 +79,43 @@ def write_clarification(llm: LLM, snap: dict) -> str:
     return llm.text("clarify", system, _ctx(snap), meta=snap).strip()
 
 
-def write_answer(llm: LLM, snap: dict, style: str, rejected: str | None = None) -> str:
+MAX_ANSWER_SENTENCES = 8
+ANSWER_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "sentences": {
+            "type": "array",
+            "maxItems": MAX_ANSWER_SENTENCES,   # Ollama enforces it, so a small model can't loop (llm.py)
+            "items": {
+                "type": "object",
+                "properties": {"text": {"type": "string"}, "cites": {"type": "array", "items": {"type": "integer"}}},
+                "required": ["text", "cites"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["sentences"],
+    "additionalProperties": False,
+}
+
+
+def write_answer(llm: LLM, snap: dict, style: str, rejected: str | None = None) -> list[dict]:
+    """The answer as sentences, each with the ids of the sources it cites: [{text, cites}].
+    The caller checks them (checks.check_answer) and renders the text."""
     length = ("Answer in one to three sentences." if style == "concise"
               else "Answer directly first, then give the supporting detail a careful reader needs.")
     system = (
-        "You write the final answer for a web research agent. Base factual claims on the listed sources and "
-        "cite them inline as [id], using only ids that appear in sources. If the sources conflict, say so. "
-        "If they do not support an answer, say what is and is not known rather than guessing. If the question "
-        "rests on a false premise or a common misconception, say so plainly. " + length
+        "You write the final answer for a web research agent, as a list of sentences. Base factual claims on "
+        "the listed sources: for each sentence, list in cites the ids of the sources that back it, using only "
+        "ids that appear in sources, and do not write [id] marks in the text. Use each figure exactly as the "
+        "source gives it; never convert units, calculate, or combine figures from different sources into one. "
+        "If the sources conflict, say so. If they do not support an answer, say what is and is not known "
+        "rather than guessing. If the question rests on a false premise or a common misconception, say so "
+        "plainly. " + length
     )
     prompt = _ctx(snap)
     if rejected:
         prompt += f"\n\nAn earlier draft was rejected as not fully supported or not responsive:\n{rejected}"
-    return llm.text("answer", system, prompt, effort="medium", meta=snap)
+    out = llm.json("answer", system, prompt, ANSWER_SCHEMA, effort="medium", meta=snap)
+    return [{"text": str(s.get("text", "")), "cites": [c for c in s.get("cites") or [] if isinstance(c, int)]}
+            for s in out["sentences"]]

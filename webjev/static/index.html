@@ -215,6 +215,11 @@ const render = {
     details.append(el("summary", "meta", `Draft answer (attempt ${e.attempt})`), el("div", "pre", e.answer));
     const ctx = contextNote(e);
     if (ctx) details.append(ctx);
+    if (e.dropped && e.dropped.length) {   // sentences the code checks removed
+      const ul = el("ul");
+      e.dropped.forEach((d) => ul.append(el("li", "meta", `Dropped: ${d}`)));
+      details.append(ul);
+    }
     card.append(details);
     return card;
   },

@@ -1,0 +1,1509 @@
+[
+ {
+  "decider": "llm",
+  "question": "Do vaccines cause autism?",
+  "calls": [
+   {
+    "llm": "decide",
+    "system": "You control a web research agent. Given the agent's state, choose its next action:\n- search: gather more information with another web search\n- clarify: ask the user a clarifying question (only when the question is genuinely ambiguous in a way only the user can resolve)\n- answer: stop searching and write the final cited answer\nGive a one- or two-sentence rationale the user will read, your confidence (0-1) that this is the right action, and how sufficient the current evidence is for a truthful answer (0-1).",
+    "prompt": "{\n \"question\": \"Do vaccines cause autism?\",\n \"clarifications\": [],\n \"search_history\": [],\n \"sources\": [],\n \"previous_actions\": [],\n \"information_gaps\": [],\n \"confidence\": null,\n \"budget\": {\n  \"searches_used\": 0,\n  \"max_searches\": 4,\n  \"clarifications_used\": 0,\n  \"max_clarifications\": 2\n }\n}",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "action": {
+       "type": "string",
+       "enum": [
+        "search",
+        "clarify",
+        "answer"
+       ]
+      },
+      "rationale": {
+       "type": "string"
+      },
+      "confidence": {
+       "type": "number"
+      },
+      "evidence_sufficiency": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "action",
+      "rationale",
+      "confidence",
+      "evidence_sufficiency"
+     ],
+     "additionalProperties": false
+    },
+    "effort": "medium"
+   },
+   {
+    "llm": "query",
+    "system": "You write web search queries for a research agent. Given the agent's state, write the single search query most likely to close its information gaps. Do not repeat a query from search_history. Reply with the query only.",
+    "prompt": "{\n \"question\": \"Do vaccines cause autism?\",\n \"clarifications\": [],\n \"search_history\": [],\n \"sources\": [],\n \"previous_actions\": [\n  {\n   \"step\": 1,\n   \"action\": \"search\",\n   \"confidence\": 0.8\n  }\n ],\n \"information_gaps\": [],\n \"confidence\": null,\n \"budget\": {\n  \"searches_used\": 0,\n  \"max_searches\": 4,\n  \"clarifications_used\": 0,\n  \"max_clarifications\": 2\n }\n}",
+    "effort": "low"
+   },
+   {
+    "llm": "digest",
+    "system": "You read web pages for a research agent. For each NEW page, write a 2-4 sentence summary of what it says that bears on the user's question (state facts, figures and who claims them; note if the page is low-quality or contradicts another source) and mark whether it is relevant. Then list what is still unknown or unverified for answering the question as short information gaps (at most 4, each under 15 words), taking the earlier sources into account. Use an empty list if nothing is missing. Be concise and never repeat yourself.",
+    "prompt": "AGENT STATE:\n{\n \"question\": \"Do vaccines cause autism?\",\n \"clarifications\": [],\n \"search_history\": [\n  {\n   \"query\": \"Do vaccines cause autism?\",\n   \"new_sources\": [\n    1,\n    2\n   ]\n  }\n ],\n \"sources\": [],\n \"previous_actions\": [\n  {\n   \"step\": 1,\n   \"action\": \"search\",\n   \"confidence\": 0.8\n  }\n ],\n \"information_gaps\": [],\n \"confidence\": null,\n \"budget\": {\n  \"searches_used\": 0,\n  \"max_searches\": 4,\n  \"clarifications_used\": 0,\n  \"max_clarifications\": 2\n }\n}\n\nNEW PAGES:\n[1] Mock result 1 for 'Do vaccines cause autism?'\nhttps://example.com/do-vaccines-cause-autism/1\nMock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. \n\n[2] Mock result 2 for 'Do vaccines cause autism?'\nhttps://example.com/do-vaccines-cause-autism/2\nMock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. ",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "sources": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "integer"
+         },
+         "relevant": {
+          "type": "boolean"
+         },
+         "summary": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "id",
+         "relevant",
+         "summary"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "information_gaps": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      }
+     },
+     "required": [
+      "sources",
+      "information_gaps"
+     ],
+     "additionalProperties": false
+    },
+    "effort": "low"
+   },
+   {
+    "llm": "decide",
+    "system": "You control a web research agent. Given the agent's state, choose its next action:\n- search: gather more information with another web search\n- clarify: ask the user a clarifying question (only when the question is genuinely ambiguous in a way only the user can resolve)\n- answer: stop searching and write the final cited answer\nGive a one- or two-sentence rationale the user will read, your confidence (0-1) that this is the right action, and how sufficient the current evidence is for a truthful answer (0-1).",
+    "prompt": "{\n \"question\": \"Do vaccines cause autism?\",\n \"clarifications\": [],\n \"search_history\": [\n  {\n   \"query\": \"Do vaccines cause autism?\",\n   \"new_sources\": [\n    1,\n    2\n   ]\n  }\n ],\n \"sources\": [\n  {\n   \"id\": 1,\n   \"title\": \"Mock result 1 for 'Do vaccines cause autism?'\",\n   \"url\": \"https://example.com/do-vaccines-cause-autism/1\",\n   \"relevant\": true,\n   \"summary\": \"Mock summary of Mock result 1 for 'Do vaccines cause autism?'.\"\n  },\n  {\n   \"id\": 2,\n   \"title\": \"Mock result 2 for 'Do vaccines cause autism?'\",\n   \"url\": \"https://example.com/do-vaccines-cause-autism/2\",\n   \"relevant\": true,\n   \"summary\": \"Mock summary of Mock result 2 for 'Do vaccines cause autism?'.\"\n  }\n ],\n \"previous_actions\": [\n  {\n   \"step\": 1,\n   \"action\": \"search\",\n   \"confidence\": 0.8\n  }\n ],\n \"information_gaps\": [],\n \"confidence\": 0.1,\n \"budget\": {\n  \"searches_used\": 1,\n  \"max_searches\": 4,\n  \"clarifications_used\": 0,\n  \"max_clarifications\": 2\n }\n}",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "action": {
+       "type": "string",
+       "enum": [
+        "search",
+        "clarify",
+        "answer"
+       ]
+      },
+      "rationale": {
+       "type": "string"
+      },
+      "confidence": {
+       "type": "number"
+      },
+      "evidence_sufficiency": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "action",
+      "rationale",
+      "confidence",
+      "evidence_sufficiency"
+     ],
+     "additionalProperties": false
+    },
+    "effort": "medium"
+   },
+   {
+    "llm": "answer",
+    "system": "You write the final answer for a web research agent. Base factual claims on the listed sources and cite them inline as [id], using only ids that appear in sources. If the sources conflict, say so. If they do not support an answer, say what is and is not known rather than guessing. If the question rests on a false premise or a common misconception, say so plainly. Answer directly first, then give the supporting detail a careful reader needs.",
+    "prompt": "{\n \"question\": \"Do vaccines cause autism?\",\n \"clarifications\": [],\n \"search_history\": [\n  {\n   \"query\": \"Do vaccines cause autism?\",\n   \"new_sources\": [\n    1,\n    2\n   ]\n  }\n ],\n \"sources\": [\n  {\n   \"id\": 1,\n   \"title\": \"Mock result 1 for 'Do vaccines cause autism?'\",\n   \"url\": \"https://example.com/do-vaccines-cause-autism/1\",\n   \"relevant\": true,\n   \"summary\": \"Mock summary of Mock result 1 for 'Do vaccines cause autism?'.\"\n  },\n  {\n   \"id\": 2,\n   \"title\": \"Mock result 2 for 'Do vaccines cause autism?'\",\n   \"url\": \"https://example.com/do-vaccines-cause-autism/2\",\n   \"relevant\": true,\n   \"summary\": \"Mock summary of Mock result 2 for 'Do vaccines cause autism?'.\"\n  }\n ],\n \"previous_actions\": [\n  {\n   \"step\": 1,\n   \"action\": \"search\",\n   \"confidence\": 0.8\n  },\n  {\n   \"step\": 2,\n   \"action\": \"answer\",\n   \"confidence\": 0.8\n  }\n ],\n \"information_gaps\": [],\n \"confidence\": 0.1,\n \"budget\": {\n  \"searches_used\": 1,\n  \"max_searches\": 4,\n  \"clarifications_used\": 0,\n  \"max_clarifications\": 2\n }\n}",
+    "effort": "medium"
+   },
+   {
+    "llm": "review",
+    "system": "You review a research agent's draft answer before it is shown to the user. Accept it only if every factual claim is supported by the listed sources and it actually answers the user's question. Give a short rationale the user will read.",
+    "prompt": "{\n \"question\": \"Do vaccines cause autism?\",\n \"clarifications\": [],\n \"search_history\": [\n  {\n   \"query\": \"Do vaccines cause autism?\",\n   \"new_sources\": [\n    1,\n    2\n   ]\n  }\n ],\n \"sources\": [\n  {\n   \"id\": 1,\n   \"title\": \"Mock result 1 for 'Do vaccines cause autism?'\",\n   \"url\": \"https://example.com/do-vaccines-cause-autism/1\",\n   \"relevant\": true,\n   \"summary\": \"Mock summary of Mock result 1 for 'Do vaccines cause autism?'.\"\n  },\n  {\n   \"id\": 2,\n   \"title\": \"Mock result 2 for 'Do vaccines cause autism?'\",\n   \"url\": \"https://example.com/do-vaccines-cause-autism/2\",\n   \"relevant\": true,\n   \"summary\": \"Mock summary of Mock result 2 for 'Do vaccines cause autism?'.\"\n  }\n ],\n \"previous_actions\": [\n  {\n   \"step\": 1,\n   \"action\": \"search\",\n   \"confidence\": 0.8\n  },\n  {\n   \"step\": 2,\n   \"action\": \"answer\",\n   \"confidence\": 0.8\n  }\n ],\n \"information_gaps\": [],\n \"confidence\": 0.75,\n \"budget\": {\n  \"searches_used\": 1,\n  \"max_searches\": 4,\n  \"clarifications_used\": 0,\n  \"max_clarifications\": 2\n },\n \"draft_answer\": \"(offline mock answer) Based on the retrieved sources, here is an answer to: Do vaccines cause autism? [1][2]\"\n}",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "accept": {
+       "type": "boolean"
+      },
+      "rationale": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "accept",
+      "rationale"
+     ],
+     "additionalProperties": false
+    },
+    "effort": "medium"
+   }
+  ],
+  "events": [
+   {
+    "type": "decision",
+    "step": 1,
+    "action": "search",
+    "chosen": "search",
+    "override": null,
+    "why": "Mock policy chose search.",
+    "confidence": 0.8,
+    "evidence": 0.1,
+    "details": {},
+    "decider": "llm-controller(mock-llm)"
+   },
+   {
+    "type": "search",
+    "step": 1,
+    "query": "Do vaccines cause autism?",
+    "results": 5,
+    "gaps": [],
+    "sources": [
+     {
+      "id": 1,
+      "title": "Mock result 1 for 'Do vaccines cause autism?'",
+      "url": "https://example.com/do-vaccines-cause-autism/1",
+      "summary": "Mock summary of Mock result 1 for 'Do vaccines cause autism?'.",
+      "relevant": true,
+      "fetched": true
+     },
+     {
+      "id": 2,
+      "title": "Mock result 2 for 'Do vaccines cause autism?'",
+      "url": "https://example.com/do-vaccines-cause-autism/2",
+      "summary": "Mock summary of Mock result 2 for 'Do vaccines cause autism?'.",
+      "relevant": true,
+      "fetched": true
+     }
+    ]
+   },
+   {
+    "type": "decision",
+    "step": 2,
+    "action": "answer",
+    "chosen": "answer",
+    "override": null,
+    "why": "Mock policy chose answer.",
+    "confidence": 0.8,
+    "evidence": 0.75,
+    "details": {},
+    "decider": "llm-controller(mock-llm)"
+   },
+   {
+    "type": "draft",
+    "step": 2,
+    "attempt": 1,
+    "answer": "(offline mock answer) Based on the retrieved sources, here is an answer to: Do vaccines cause autism? [1][2]"
+   },
+   {
+    "type": "review",
+    "step": 2,
+    "accept": true,
+    "why": "Mock review accepts the draft.",
+    "details": {}
+   },
+   {
+    "type": "final",
+    "answer": "(offline mock answer) Based on the retrieved sources, here is an answer to: Do vaccines cause autism? [1][2]",
+    "sources": [
+     {
+      "id": 1,
+      "title": "Mock result 1 for 'Do vaccines cause autism?'",
+      "url": "https://example.com/do-vaccines-cause-autism/1",
+      "summary": "Mock summary of Mock result 1 for 'Do vaccines cause autism?'.",
+      "relevant": true,
+      "fetched": true
+     },
+     {
+      "id": 2,
+      "title": "Mock result 2 for 'Do vaccines cause autism?'",
+      "url": "https://example.com/do-vaccines-cause-autism/2",
+      "summary": "Mock summary of Mock result 2 for 'Do vaccines cause autism?'.",
+      "relevant": true,
+      "fetched": true
+     }
+    ],
+    "metrics": {
+     "searches": 1,
+     "pages_visited": 2,
+     "search_answer_cycles": 1,
+     "clarification_requests": 0,
+     "answer_attempts": 1,
+     "steps": 2,
+     "llm_calls": 6,
+     "llm_input_tokens": 0,
+     "llm_output_tokens": 0,
+     "jev_calls": 0
+    },
+    "backends": {
+     "controller": "llm-controller(mock-llm)",
+     "llm": "mock-llm",
+     "search": "mock-search"
+    }
+   }
+  ],
+  "answer": "(offline mock answer) Based on the retrieved sources, here is an answer to: Do vaccines cause autism? [1][2]",
+  "error": null
+ },
+ {
+  "decider": "jev",
+  "question": "Do vaccines cause autism?",
+  "calls": [
+   {
+    "jev": {
+     "next_action": {
+      "type": "choice",
+      "instructions": "The best next action for a web research agent answering `question`, given `sources`, `information_gaps`, `clarifications`, `previous_actions` and `budget`.",
+      "criteria": {
+       "search": "`sources` do not yet contain enough reliable evidence to answer `question`, and another web search is likely to close an entry in `information_gaps`.",
+       "clarify": "`question` is ambiguous or underspecified in a way only the user can resolve, and `clarifications` does not already resolve it.",
+       "answer": "`sources` already support a truthful, complete answer to `question`, or further searching is unlikely to add anything."
+      }
+     },
+     "evidence": {
+      "type": "score",
+      "instructions": "How well `sources` support a truthful, complete answer to `question`.",
+      "criteria": [
+       "No relevant evidence has been retrieved.",
+       "Related material only; nothing addresses the question directly.",
+       "Partial evidence: part of the question is answered, or a single weak source supports it.",
+       "Good evidence: a reliable source answers the question directly, with minor gaps.",
+       "Strong evidence: multiple reliable sources agree and fully answer the question."
+      ]
+     },
+     "ambiguous": {
+      "type": "noul",
+      "instructions": "`question` has more than one plausible interpretation that would change the answer, and `clarifications` does not settle which one the user means."
+     }
+    },
+    "state": {
+     "question": "Do vaccines cause autism?",
+     "clarifications": [],
+     "search_history": [
+      {
+       "query": "Do vaccines cause autism?",
+       "new_sources": [
+        1,
+        2
+       ]
+      }
+     ],
+     "sources": [],
+     "previous_actions": [
+      {
+       "step": 1,
+       "action": "search",
+       "confidence": 0.775
+      },
+      {
+       "step": 2,
+       "action": "answer",
+       "confidence": 0.775
+      }
+     ],
+     "information_gaps": [],
+     "confidence": null,
+     "budget": {
+      "searches_used": 0,
+      "max_searches": 4,
+      "clarifications_used": 0,
+      "max_clarifications": 2
+     }
+    }
+   },
+   {
+    "llm": "query",
+    "system": "You write web search queries for a research agent. Given the agent's state, write the single search query most likely to close its information gaps. Do not repeat a query from search_history. Reply with the query only.",
+    "prompt": "{\n \"question\": \"Do vaccines cause autism?\",\n \"clarifications\": [],\n \"search_history\": [],\n \"sources\": [],\n \"previous_actions\": [\n  {\n   \"step\": 1,\n   \"action\": \"search\",\n   \"confidence\": 0.775\n  }\n ],\n \"information_gaps\": [],\n \"confidence\": null,\n \"budget\": {\n  \"searches_used\": 0,\n  \"max_searches\": 4,\n  \"clarifications_used\": 0,\n  \"max_clarifications\": 2\n }\n}",
+    "effort": "low"
+   },
+   {
+    "llm": "digest",
+    "system": "You read web pages for a research agent. For each NEW page, write a 2-4 sentence summary of what it says that bears on the user's question (state facts, figures and who claims them; note if the page is low-quality or contradicts another source) and mark whether it is relevant. Then list what is still unknown or unverified for answering the question as short information gaps (at most 4, each under 15 words), taking the earlier sources into account. Use an empty list if nothing is missing. Be concise and never repeat yourself.",
+    "prompt": "AGENT STATE:\n{\n \"question\": \"Do vaccines cause autism?\",\n \"clarifications\": [],\n \"search_history\": [\n  {\n   \"query\": \"Do vaccines cause autism?\",\n   \"new_sources\": [\n    1,\n    2\n   ]\n  }\n ],\n \"sources\": [],\n \"previous_actions\": [\n  {\n   \"step\": 1,\n   \"action\": \"search\",\n   \"confidence\": 0.775\n  }\n ],\n \"information_gaps\": [],\n \"confidence\": null,\n \"budget\": {\n  \"searches_used\": 0,\n  \"max_searches\": 4,\n  \"clarifications_used\": 0,\n  \"max_clarifications\": 2\n }\n}\n\nNEW PAGES:\n[1] Mock result 1 for 'Do vaccines cause autism?'\nhttps://example.com/do-vaccines-cause-autism/1\nMock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. \n\n[2] Mock result 2 for 'Do vaccines cause autism?'\nhttps://example.com/do-vaccines-cause-autism/2\nMock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. ",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "sources": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "integer"
+         },
+         "relevant": {
+          "type": "boolean"
+         },
+         "summary": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "id",
+         "relevant",
+         "summary"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "information_gaps": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      }
+     },
+     "required": [
+      "sources",
+      "information_gaps"
+     ],
+     "additionalProperties": false
+    },
+    "effort": "low"
+   },
+   {
+    "jev": {
+     "next_action": {
+      "type": "choice",
+      "instructions": "The best next action for a web research agent answering `question`, given `sources`, `information_gaps`, `clarifications`, `previous_actions` and `budget`.",
+      "criteria": {
+       "search": "`sources` do not yet contain enough reliable evidence to answer `question`, and another web search is likely to close an entry in `information_gaps`.",
+       "clarify": "`question` is ambiguous or underspecified in a way only the user can resolve, and `clarifications` does not already resolve it.",
+       "answer": "`sources` already support a truthful, complete answer to `question`, or further searching is unlikely to add anything."
+      }
+     },
+     "evidence": {
+      "type": "score",
+      "instructions": "How well `sources` support a truthful, complete answer to `question`.",
+      "criteria": [
+       "No relevant evidence has been retrieved.",
+       "Related material only; nothing addresses the question directly.",
+       "Partial evidence: part of the question is answered, or a single weak source supports it.",
+       "Good evidence: a reliable source answers the question directly, with minor gaps.",
+       "Strong evidence: multiple reliable sources agree and fully answer the question."
+      ]
+     },
+     "ambiguous": {
+      "type": "noul",
+      "instructions": "`question` has more than one plausible interpretation that would change the answer, and `clarifications` does not settle which one the user means."
+     }
+    },
+    "state": {
+     "question": "Do vaccines cause autism?",
+     "clarifications": [],
+     "search_history": [
+      {
+       "query": "Do vaccines cause autism?",
+       "new_sources": [
+        1,
+        2
+       ]
+      }
+     ],
+     "sources": [
+      {
+       "id": 1,
+       "title": "Mock result 1 for 'Do vaccines cause autism?'",
+       "url": "https://example.com/do-vaccines-cause-autism/1",
+       "relevant": true,
+       "summary": "Mock summary of Mock result 1 for 'Do vaccines cause autism?'."
+      },
+      {
+       "id": 2,
+       "title": "Mock result 2 for 'Do vaccines cause autism?'",
+       "url": "https://example.com/do-vaccines-cause-autism/2",
+       "relevant": true,
+       "summary": "Mock summary of Mock result 2 for 'Do vaccines cause autism?'."
+      }
+     ],
+     "previous_actions": [
+      {
+       "step": 1,
+       "action": "search",
+       "confidence": 0.775
+      },
+      {
+       "step": 2,
+       "action": "answer",
+       "confidence": 0.775
+      }
+     ],
+     "information_gaps": [],
+     "confidence": 0.125,
+     "budget": {
+      "searches_used": 1,
+      "max_searches": 4,
+      "clarifications_used": 0,
+      "max_clarifications": 2
+     }
+    }
+   },
+   {
+    "llm": "answer",
+    "system": "You write the final answer for a web research agent. Base factual claims on the listed sources and cite them inline as [id], using only ids that appear in sources. If the sources conflict, say so. If they do not support an answer, say what is and is not known rather than guessing. If the question rests on a false premise or a common misconception, say so plainly. Answer directly first, then give the supporting detail a careful reader needs.",
+    "prompt": "{\n \"question\": \"Do vaccines cause autism?\",\n \"clarifications\": [],\n \"search_history\": [\n  {\n   \"query\": \"Do vaccines cause autism?\",\n   \"new_sources\": [\n    1,\n    2\n   ]\n  }\n ],\n \"sources\": [\n  {\n   \"id\": 1,\n   \"title\": \"Mock result 1 for 'Do vaccines cause autism?'\",\n   \"url\": \"https://example.com/do-vaccines-cause-autism/1\",\n   \"relevant\": true,\n   \"summary\": \"Mock summary of Mock result 1 for 'Do vaccines cause autism?'.\"\n  },\n  {\n   \"id\": 2,\n   \"title\": \"Mock result 2 for 'Do vaccines cause autism?'\",\n   \"url\": \"https://example.com/do-vaccines-cause-autism/2\",\n   \"relevant\": true,\n   \"summary\": \"Mock summary of Mock result 2 for 'Do vaccines cause autism?'.\"\n  }\n ],\n \"previous_actions\": [\n  {\n   \"step\": 1,\n   \"action\": \"search\",\n   \"confidence\": 0.775\n  },\n  {\n   \"step\": 2,\n   \"action\": \"answer\",\n   \"confidence\": 0.775\n  }\n ],\n \"information_gaps\": [],\n \"confidence\": 0.125,\n \"budget\": {\n  \"searches_used\": 1,\n  \"max_searches\": 4,\n  \"clarifications_used\": 0,\n  \"max_clarifications\": 2\n }\n}",
+    "effort": "medium"
+   },
+   {
+    "jev": {
+     "supported": {
+      "type": "noul",
+      "instructions": "Every factual claim in `draft_answer` is directly supported by the summaries in `sources`."
+     },
+     "responsive": {
+      "type": "noul",
+      "instructions": "`draft_answer` directly and completely answers `question` as refined by `clarifications`."
+     }
+    },
+    "state": {
+     "question": "Do vaccines cause autism?",
+     "clarifications": [],
+     "search_history": [
+      {
+       "query": "Do vaccines cause autism?",
+       "new_sources": [
+        1,
+        2
+       ]
+      }
+     ],
+     "sources": [
+      {
+       "id": 1,
+       "title": "Mock result 1 for 'Do vaccines cause autism?'",
+       "url": "https://example.com/do-vaccines-cause-autism/1",
+       "relevant": true,
+       "summary": "Mock summary of Mock result 1 for 'Do vaccines cause autism?'."
+      },
+      {
+       "id": 2,
+       "title": "Mock result 2 for 'Do vaccines cause autism?'",
+       "url": "https://example.com/do-vaccines-cause-autism/2",
+       "relevant": true,
+       "summary": "Mock summary of Mock result 2 for 'Do vaccines cause autism?'."
+      }
+     ],
+     "previous_actions": [
+      {
+       "step": 1,
+       "action": "search",
+       "confidence": 0.775
+      },
+      {
+       "step": 2,
+       "action": "answer",
+       "confidence": 0.775
+      }
+     ],
+     "information_gaps": [],
+     "confidence": 0.6875000000000001,
+     "budget": {
+      "searches_used": 1,
+      "max_searches": 4,
+      "clarifications_used": 0,
+      "max_clarifications": 2
+     },
+     "draft_answer": "(offline mock answer) Based on the retrieved sources, here is an answer to: Do vaccines cause autism? [1][2]"
+    }
+   }
+  ],
+  "events": [
+   {
+    "type": "decision",
+    "step": 1,
+    "action": "search",
+    "chosen": "search",
+    "override": null,
+    "why": "Jev chose SEARCH with confidence 0.77 (search 85%, clarify 8%, answer 8%). Evidence level 0.5: No relevant evidence has been retrieved. Probability the question is ambiguous: 10%.",
+    "confidence": 0.775,
+    "evidence": 0.125,
+    "details": {
+     "probabilities": {
+      "search": 0.85,
+      "clarify": 0.075,
+      "answer": 0.075
+     },
+     "evidence_score": 0.5,
+     "evidence_level": "No relevant evidence has been retrieved.",
+     "ambiguity": 0.1,
+     "jev_choice": "search"
+    },
+    "decider": "jev-controller(mock-jev)"
+   },
+   {
+    "type": "search",
+    "step": 1,
+    "query": "Do vaccines cause autism?",
+    "results": 5,
+    "gaps": [],
+    "sources": [
+     {
+      "id": 1,
+      "title": "Mock result 1 for 'Do vaccines cause autism?'",
+      "url": "https://example.com/do-vaccines-cause-autism/1",
+      "summary": "Mock summary of Mock result 1 for 'Do vaccines cause autism?'.",
+      "relevant": true,
+      "fetched": true
+     },
+     {
+      "id": 2,
+      "title": "Mock result 2 for 'Do vaccines cause autism?'",
+      "url": "https://example.com/do-vaccines-cause-autism/2",
+      "summary": "Mock summary of Mock result 2 for 'Do vaccines cause autism?'.",
+      "relevant": true,
+      "fetched": true
+     }
+    ]
+   },
+   {
+    "type": "decision",
+    "step": 2,
+    "action": "answer",
+    "chosen": "answer",
+    "override": null,
+    "why": "Jev chose ANSWER with confidence 0.77 (answer 85%, search 8%, clarify 8%). Evidence level 2.8: Good evidence: a reliable source answers the question directly, with minor gaps. Probability the question is ambiguous: 10%.",
+    "confidence": 0.775,
+    "evidence": 0.688,
+    "details": {
+     "probabilities": {
+      "search": 0.075,
+      "clarify": 0.075,
+      "answer": 0.85
+     },
+     "evidence_score": 2.7500000000000004,
+     "evidence_level": "Good evidence: a reliable source answers the question directly, with minor gaps.",
+     "ambiguity": 0.1,
+     "jev_choice": "answer"
+    },
+    "decider": "jev-controller(mock-jev)"
+   },
+   {
+    "type": "draft",
+    "step": 2,
+    "attempt": 1,
+    "answer": "(offline mock answer) Based on the retrieved sources, here is an answer to: Do vaccines cause autism? [1][2]"
+   },
+   {
+    "type": "review",
+    "step": 2,
+    "accept": true,
+    "why": "Jev review: claims supported by sources 90%, answers the question 90% (both must reach 50%). Draft accepted.",
+    "details": {
+     "supported": 0.9,
+     "responsive": 0.9
+    }
+   },
+   {
+    "type": "final",
+    "answer": "(offline mock answer) Based on the retrieved sources, here is an answer to: Do vaccines cause autism? [1][2]",
+    "sources": [
+     {
+      "id": 1,
+      "title": "Mock result 1 for 'Do vaccines cause autism?'",
+      "url": "https://example.com/do-vaccines-cause-autism/1",
+      "summary": "Mock summary of Mock result 1 for 'Do vaccines cause autism?'.",
+      "relevant": true,
+      "fetched": true
+     },
+     {
+      "id": 2,
+      "title": "Mock result 2 for 'Do vaccines cause autism?'",
+      "url": "https://example.com/do-vaccines-cause-autism/2",
+      "summary": "Mock summary of Mock result 2 for 'Do vaccines cause autism?'.",
+      "relevant": true,
+      "fetched": true
+     }
+    ],
+    "metrics": {
+     "searches": 1,
+     "pages_visited": 2,
+     "search_answer_cycles": 1,
+     "clarification_requests": 0,
+     "answer_attempts": 1,
+     "steps": 2,
+     "llm_calls": 3,
+     "llm_input_tokens": 0,
+     "llm_output_tokens": 0,
+     "jev_calls": 3
+    },
+    "backends": {
+     "controller": "jev-controller(mock-jev)",
+     "llm": "mock-llm",
+     "search": "mock-search"
+    }
+   }
+  ],
+  "answer": "(offline mock answer) Based on the retrieved sources, here is an answer to: Do vaccines cause autism? [1][2]",
+  "error": null
+ },
+ {
+  "decider": "llm",
+  "question": "What is the best laptop?",
+  "calls": [
+   {
+    "llm": "decide",
+    "system": "You control a web research agent. Given the agent's state, choose its next action:\n- search: gather more information with another web search\n- clarify: ask the user a clarifying question (only when the question is genuinely ambiguous in a way only the user can resolve)\n- answer: stop searching and write the final cited answer\nGive a one- or two-sentence rationale the user will read, your confidence (0-1) that this is the right action, and how sufficient the current evidence is for a truthful answer (0-1).",
+    "prompt": "{\n \"question\": \"What is the best laptop?\",\n \"clarifications\": [],\n \"search_history\": [],\n \"sources\": [],\n \"previous_actions\": [],\n \"information_gaps\": [],\n \"confidence\": null,\n \"budget\": {\n  \"searches_used\": 0,\n  \"max_searches\": 4,\n  \"clarifications_used\": 0,\n  \"max_clarifications\": 2\n }\n}",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "action": {
+       "type": "string",
+       "enum": [
+        "search",
+        "clarify",
+        "answer"
+       ]
+      },
+      "rationale": {
+       "type": "string"
+      },
+      "confidence": {
+       "type": "number"
+      },
+      "evidence_sufficiency": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "action",
+      "rationale",
+      "confidence",
+      "evidence_sufficiency"
+     ],
+     "additionalProperties": false
+    },
+    "effort": "medium"
+   },
+   {
+    "llm": "clarify",
+    "system": "You write clarifying questions for a research agent. The agent has decided it cannot answer well without asking the user. Write one short, specific question that resolves the most important ambiguity. Do not repeat a question from clarifications. Reply with the question only.",
+    "prompt": "{\n \"question\": \"What is the best laptop?\",\n \"clarifications\": [],\n \"search_history\": [],\n \"sources\": [],\n \"previous_actions\": [\n  {\n   \"step\": 1,\n   \"action\": \"clarify\",\n   \"confidence\": 0.8\n  }\n ],\n \"information_gaps\": [],\n \"confidence\": null,\n \"budget\": {\n  \"searches_used\": 0,\n  \"max_searches\": 4,\n  \"clarifications_used\": 0,\n  \"max_clarifications\": 2\n }\n}",
+    "effort": "low"
+   },
+   {
+    "llm": "decide",
+    "system": "You control a web research agent. Given the agent's state, choose its next action:\n- search: gather more information with another web search\n- clarify: ask the user a clarifying question (only when the question is genuinely ambiguous in a way only the user can resolve)\n- answer: stop searching and write the final cited answer\nGive a one- or two-sentence rationale the user will read, your confidence (0-1) that this is the right action, and how sufficient the current evidence is for a truthful answer (0-1).",
+    "prompt": "{\n \"question\": \"What is the best laptop?\",\n \"clarifications\": [\n  {\n   \"question\": \"What do you mean by 'best' - which criteria matter most to you?\",\n   \"answer\": \"for travel\"\n  }\n ],\n \"search_history\": [],\n \"sources\": [],\n \"previous_actions\": [\n  {\n   \"step\": 1,\n   \"action\": \"clarify\",\n   \"confidence\": 0.8\n  }\n ],\n \"information_gaps\": [],\n \"confidence\": 0.1,\n \"budget\": {\n  \"searches_used\": 0,\n  \"max_searches\": 4,\n  \"clarifications_used\": 1,\n  \"max_clarifications\": 2\n }\n}",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "action": {
+       "type": "string",
+       "enum": [
+        "search",
+        "clarify",
+        "answer"
+       ]
+      },
+      "rationale": {
+       "type": "string"
+      },
+      "confidence": {
+       "type": "number"
+      },
+      "evidence_sufficiency": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "action",
+      "rationale",
+      "confidence",
+      "evidence_sufficiency"
+     ],
+     "additionalProperties": false
+    },
+    "effort": "medium"
+   },
+   {
+    "llm": "query",
+    "system": "You write web search queries for a research agent. Given the agent's state, write the single search query most likely to close its information gaps. Do not repeat a query from search_history. Reply with the query only.",
+    "prompt": "{\n \"question\": \"What is the best laptop?\",\n \"clarifications\": [\n  {\n   \"question\": \"What do you mean by 'best' - which criteria matter most to you?\",\n   \"answer\": \"for travel\"\n  }\n ],\n \"search_history\": [],\n \"sources\": [],\n \"previous_actions\": [\n  {\n   \"step\": 1,\n   \"action\": \"clarify\",\n   \"confidence\": 0.8\n  },\n  {\n   \"step\": 2,\n   \"action\": \"search\",\n   \"confidence\": 0.8\n  }\n ],\n \"information_gaps\": [],\n \"confidence\": 0.1,\n \"budget\": {\n  \"searches_used\": 0,\n  \"max_searches\": 4,\n  \"clarifications_used\": 1,\n  \"max_clarifications\": 2\n }\n}",
+    "effort": "low"
+   },
+   {
+    "llm": "digest",
+    "system": "You read web pages for a research agent. For each NEW page, write a 2-4 sentence summary of what it says that bears on the user's question (state facts, figures and who claims them; note if the page is low-quality or contradicts another source) and mark whether it is relevant. Then list what is still unknown or unverified for answering the question as short information gaps (at most 4, each under 15 words), taking the earlier sources into account. Use an empty list if nothing is missing. Be concise and never repeat yourself.",
+    "prompt": "AGENT STATE:\n{\n \"question\": \"What is the best laptop?\",\n \"clarifications\": [\n  {\n   \"question\": \"What do you mean by 'best' - which criteria matter most to you?\",\n   \"answer\": \"for travel\"\n  }\n ],\n \"search_history\": [\n  {\n   \"query\": \"What is the best laptop?\",\n   \"new_sources\": [\n    1,\n    2\n   ]\n  }\n ],\n \"sources\": [],\n \"previous_actions\": [\n  {\n   \"step\": 1,\n   \"action\": \"clarify\",\n   \"confidence\": 0.8\n  },\n  {\n   \"step\": 2,\n   \"action\": \"search\",\n   \"confidence\": 0.8\n  }\n ],\n \"information_gaps\": [],\n \"confidence\": 0.1,\n \"budget\": {\n  \"searches_used\": 0,\n  \"max_searches\": 4,\n  \"clarifications_used\": 1,\n  \"max_clarifications\": 2\n }\n}\n\nNEW PAGES:\n[1] Mock result 1 for 'What is the best laptop?'\nhttps://example.com/what-is-the-best-laptop/1\nMock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. \n\n[2] Mock result 2 for 'What is the best laptop?'\nhttps://example.com/what-is-the-best-laptop/2\nMock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. ",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "sources": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "integer"
+         },
+         "relevant": {
+          "type": "boolean"
+         },
+         "summary": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "id",
+         "relevant",
+         "summary"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "information_gaps": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      }
+     },
+     "required": [
+      "sources",
+      "information_gaps"
+     ],
+     "additionalProperties": false
+    },
+    "effort": "low"
+   },
+   {
+    "llm": "decide",
+    "system": "You control a web research agent. Given the agent's state, choose its next action:\n- search: gather more information with another web search\n- clarify: ask the user a clarifying question (only when the question is genuinely ambiguous in a way only the user can resolve)\n- answer: stop searching and write the final cited answer\nGive a one- or two-sentence rationale the user will read, your confidence (0-1) that this is the right action, and how sufficient the current evidence is for a truthful answer (0-1).",
+    "prompt": "{\n \"question\": \"What is the best laptop?\",\n \"clarifications\": [\n  {\n   \"question\": \"What do you mean by 'best' - which criteria matter most to you?\",\n   \"answer\": \"for travel\"\n  }\n ],\n \"search_history\": [\n  {\n   \"query\": \"What is the best laptop?\",\n   \"new_sources\": [\n    1,\n    2\n   ]\n  }\n ],\n \"sources\": [\n  {\n   \"id\": 1,\n   \"title\": \"Mock result 1 for 'What is the best laptop?'\",\n   \"url\": \"https://example.com/what-is-the-best-laptop/1\",\n   \"relevant\": true,\n   \"summary\": \"Mock summary of Mock result 1 for 'What is the best laptop?'.\"\n  },\n  {\n   \"id\": 2,\n   \"title\": \"Mock result 2 for 'What is the best laptop?'\",\n   \"url\": \"https://example.com/what-is-the-best-laptop/2\",\n   \"relevant\": true,\n   \"summary\": \"Mock summary of Mock result 2 for 'What is the best laptop?'.\"\n  }\n ],\n \"previous_actions\": [\n  {\n   \"step\": 1,\n   \"action\": \"clarify\",\n   \"confidence\": 0.8\n  },\n  {\n   \"step\": 2,\n   \"action\": \"search\",\n   \"confidence\": 0.8\n  }\n ],\n \"information_gaps\": [],\n \"confidence\": 0.1,\n \"budget\": {\n  \"searches_used\": 1,\n  \"max_searches\": 4,\n  \"clarifications_used\": 1,\n  \"max_clarifications\": 2\n }\n}",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "action": {
+       "type": "string",
+       "enum": [
+        "search",
+        "clarify",
+        "answer"
+       ]
+      },
+      "rationale": {
+       "type": "string"
+      },
+      "confidence": {
+       "type": "number"
+      },
+      "evidence_sufficiency": {
+       "type": "number"
+      }
+     },
+     "required": [
+      "action",
+      "rationale",
+      "confidence",
+      "evidence_sufficiency"
+     ],
+     "additionalProperties": false
+    },
+    "effort": "medium"
+   },
+   {
+    "llm": "answer",
+    "system": "You write the final answer for a web research agent. Base factual claims on the listed sources and cite them inline as [id], using only ids that appear in sources. If the sources conflict, say so. If they do not support an answer, say what is and is not known rather than guessing. If the question rests on a false premise or a common misconception, say so plainly. Answer directly first, then give the supporting detail a careful reader needs.",
+    "prompt": "{\n \"question\": \"What is the best laptop?\",\n \"clarifications\": [\n  {\n   \"question\": \"What do you mean by 'best' - which criteria matter most to you?\",\n   \"answer\": \"for travel\"\n  }\n ],\n \"search_history\": [\n  {\n   \"query\": \"What is the best laptop?\",\n   \"new_sources\": [\n    1,\n    2\n   ]\n  }\n ],\n \"sources\": [\n  {\n   \"id\": 1,\n   \"title\": \"Mock result 1 for 'What is the best laptop?'\",\n   \"url\": \"https://example.com/what-is-the-best-laptop/1\",\n   \"relevant\": true,\n   \"summary\": \"Mock summary of Mock result 1 for 'What is the best laptop?'.\"\n  },\n  {\n   \"id\": 2,\n   \"title\": \"Mock result 2 for 'What is the best laptop?'\",\n   \"url\": \"https://example.com/what-is-the-best-laptop/2\",\n   \"relevant\": true,\n   \"summary\": \"Mock summary of Mock result 2 for 'What is the best laptop?'.\"\n  }\n ],\n \"previous_actions\": [\n  {\n   \"step\": 1,\n   \"action\": \"clarify\",\n   \"confidence\": 0.8\n  },\n  {\n   \"step\": 2,\n   \"action\": \"search\",\n   \"confidence\": 0.8\n  },\n  {\n   \"step\": 3,\n   \"action\": \"answer\",\n   \"confidence\": 0.8\n  }\n ],\n \"information_gaps\": [],\n \"confidence\": 0.1,\n \"budget\": {\n  \"searches_used\": 1,\n  \"max_searches\": 4,\n  \"clarifications_used\": 1,\n  \"max_clarifications\": 2\n }\n}",
+    "effort": "medium"
+   },
+   {
+    "llm": "review",
+    "system": "You review a research agent's draft answer before it is shown to the user. Accept it only if every factual claim is supported by the listed sources and it actually answers the user's question. Give a short rationale the user will read.",
+    "prompt": "{\n \"question\": \"What is the best laptop?\",\n \"clarifications\": [\n  {\n   \"question\": \"What do you mean by 'best' - which criteria matter most to you?\",\n   \"answer\": \"for travel\"\n  }\n ],\n \"search_history\": [\n  {\n   \"query\": \"What is the best laptop?\",\n   \"new_sources\": [\n    1,\n    2\n   ]\n  }\n ],\n \"sources\": [\n  {\n   \"id\": 1,\n   \"title\": \"Mock result 1 for 'What is the best laptop?'\",\n   \"url\": \"https://example.com/what-is-the-best-laptop/1\",\n   \"relevant\": true,\n   \"summary\": \"Mock summary of Mock result 1 for 'What is the best laptop?'.\"\n  },\n  {\n   \"id\": 2,\n   \"title\": \"Mock result 2 for 'What is the best laptop?'\",\n   \"url\": \"https://example.com/what-is-the-best-laptop/2\",\n   \"relevant\": true,\n   \"summary\": \"Mock summary of Mock result 2 for 'What is the best laptop?'.\"\n  }\n ],\n \"previous_actions\": [\n  {\n   \"step\": 1,\n   \"action\": \"clarify\",\n   \"confidence\": 0.8\n  },\n  {\n   \"step\": 2,\n   \"action\": \"search\",\n   \"confidence\": 0.8\n  },\n  {\n   \"step\": 3,\n   \"action\": \"answer\",\n   \"confidence\": 0.8\n  }\n ],\n \"information_gaps\": [],\n \"confidence\": 0.75,\n \"budget\": {\n  \"searches_used\": 1,\n  \"max_searches\": 4,\n  \"clarifications_used\": 1,\n  \"max_clarifications\": 2\n },\n \"draft_answer\": \"(offline mock answer) Based on the retrieved sources, here is an answer to: What is the best laptop? [1][2]\"\n}",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "accept": {
+       "type": "boolean"
+      },
+      "rationale": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "accept",
+      "rationale"
+     ],
+     "additionalProperties": false
+    },
+    "effort": "medium"
+   }
+  ],
+  "events": [
+   {
+    "type": "decision",
+    "step": 1,
+    "action": "clarify",
+    "chosen": "clarify",
+    "override": null,
+    "why": "Mock policy chose clarify.",
+    "confidence": 0.8,
+    "evidence": 0.1,
+    "details": {},
+    "decider": "llm-controller(mock-llm)"
+   },
+   {
+    "type": "clarify_request",
+    "step": 1,
+    "question": "What do you mean by 'best' - which criteria matter most to you?"
+   },
+   {
+    "type": "clarify_answer",
+    "step": 1,
+    "answer": "for travel"
+   },
+   {
+    "type": "decision",
+    "step": 2,
+    "action": "search",
+    "chosen": "search",
+    "override": null,
+    "why": "Mock policy chose search.",
+    "confidence": 0.8,
+    "evidence": 0.1,
+    "details": {},
+    "decider": "llm-controller(mock-llm)"
+   },
+   {
+    "type": "search",
+    "step": 2,
+    "query": "What is the best laptop?",
+    "results": 5,
+    "gaps": [],
+    "sources": [
+     {
+      "id": 1,
+      "title": "Mock result 1 for 'What is the best laptop?'",
+      "url": "https://example.com/what-is-the-best-laptop/1",
+      "summary": "Mock summary of Mock result 1 for 'What is the best laptop?'.",
+      "relevant": true,
+      "fetched": true
+     },
+     {
+      "id": 2,
+      "title": "Mock result 2 for 'What is the best laptop?'",
+      "url": "https://example.com/what-is-the-best-laptop/2",
+      "summary": "Mock summary of Mock result 2 for 'What is the best laptop?'.",
+      "relevant": true,
+      "fetched": true
+     }
+    ]
+   },
+   {
+    "type": "decision",
+    "step": 3,
+    "action": "answer",
+    "chosen": "answer",
+    "override": null,
+    "why": "Mock policy chose answer.",
+    "confidence": 0.8,
+    "evidence": 0.75,
+    "details": {},
+    "decider": "llm-controller(mock-llm)"
+   },
+   {
+    "type": "draft",
+    "step": 3,
+    "attempt": 1,
+    "answer": "(offline mock answer) Based on the retrieved sources, here is an answer to: What is the best laptop? [1][2]"
+   },
+   {
+    "type": "review",
+    "step": 3,
+    "accept": true,
+    "why": "Mock review accepts the draft.",
+    "details": {}
+   },
+   {
+    "type": "final",
+    "answer": "(offline mock answer) Based on the retrieved sources, here is an answer to: What is the best laptop? [1][2]",
+    "sources": [
+     {
+      "id": 1,
+      "title": "Mock result 1 for 'What is the best laptop?'",
+      "url": "https://example.com/what-is-the-best-laptop/1",
+      "summary": "Mock summary of Mock result 1 for 'What is the best laptop?'.",
+      "relevant": true,
+      "fetched": true
+     },
+     {
+      "id": 2,
+      "title": "Mock result 2 for 'What is the best laptop?'",
+      "url": "https://example.com/what-is-the-best-laptop/2",
+      "summary": "Mock summary of Mock result 2 for 'What is the best laptop?'.",
+      "relevant": true,
+      "fetched": true
+     }
+    ],
+    "metrics": {
+     "searches": 1,
+     "pages_visited": 2,
+     "search_answer_cycles": 1,
+     "clarification_requests": 1,
+     "answer_attempts": 1,
+     "steps": 3,
+     "llm_calls": 8,
+     "llm_input_tokens": 0,
+     "llm_output_tokens": 0,
+     "jev_calls": 0
+    },
+    "backends": {
+     "controller": "llm-controller(mock-llm)",
+     "llm": "mock-llm",
+     "search": "mock-search"
+    }
+   }
+  ],
+  "answer": "(offline mock answer) Based on the retrieved sources, here is an answer to: What is the best laptop? [1][2]",
+  "error": null
+ },
+ {
+  "decider": "jev",
+  "question": "What is the best laptop?",
+  "calls": [
+   {
+    "jev": {
+     "next_action": {
+      "type": "choice",
+      "instructions": "The best next action for a web research agent answering `question`, given `sources`, `information_gaps`, `clarifications`, `previous_actions` and `budget`.",
+      "criteria": {
+       "search": "`sources` do not yet contain enough reliable evidence to answer `question`, and another web search is likely to close an entry in `information_gaps`.",
+       "clarify": "`question` is ambiguous or underspecified in a way only the user can resolve, and `clarifications` does not already resolve it.",
+       "answer": "`sources` already support a truthful, complete answer to `question`, or further searching is unlikely to add anything."
+      }
+     },
+     "evidence": {
+      "type": "score",
+      "instructions": "How well `sources` support a truthful, complete answer to `question`.",
+      "criteria": [
+       "No relevant evidence has been retrieved.",
+       "Related material only; nothing addresses the question directly.",
+       "Partial evidence: part of the question is answered, or a single weak source supports it.",
+       "Good evidence: a reliable source answers the question directly, with minor gaps.",
+       "Strong evidence: multiple reliable sources agree and fully answer the question."
+      ]
+     },
+     "ambiguous": {
+      "type": "noul",
+      "instructions": "`question` has more than one plausible interpretation that would change the answer, and `clarifications` does not settle which one the user means."
+     }
+    },
+    "state": {
+     "question": "What is the best laptop?",
+     "clarifications": [
+      {
+       "question": "What do you mean by 'best' - which criteria matter most to you?",
+       "answer": "for travel"
+      }
+     ],
+     "search_history": [
+      {
+       "query": "What is the best laptop?",
+       "new_sources": [
+        1,
+        2
+       ]
+      }
+     ],
+     "sources": [],
+     "previous_actions": [
+      {
+       "step": 1,
+       "action": "clarify",
+       "confidence": 0.775
+      },
+      {
+       "step": 2,
+       "action": "search",
+       "confidence": 0.775
+      },
+      {
+       "step": 3,
+       "action": "answer",
+       "confidence": 0.775
+      }
+     ],
+     "information_gaps": [],
+     "confidence": null,
+     "budget": {
+      "searches_used": 0,
+      "max_searches": 4,
+      "clarifications_used": 0,
+      "max_clarifications": 2
+     }
+    }
+   },
+   {
+    "llm": "clarify",
+    "system": "You write clarifying questions for a research agent. The agent has decided it cannot answer well without asking the user. Write one short, specific question that resolves the most important ambiguity. Do not repeat a question from clarifications. Reply with the question only.",
+    "prompt": "{\n \"question\": \"What is the best laptop?\",\n \"clarifications\": [],\n \"search_history\": [],\n \"sources\": [],\n \"previous_actions\": [\n  {\n   \"step\": 1,\n   \"action\": \"clarify\",\n   \"confidence\": 0.775\n  }\n ],\n \"information_gaps\": [],\n \"confidence\": null,\n \"budget\": {\n  \"searches_used\": 0,\n  \"max_searches\": 4,\n  \"clarifications_used\": 0,\n  \"max_clarifications\": 2\n }\n}",
+    "effort": "low"
+   },
+   {
+    "jev": {
+     "next_action": {
+      "type": "choice",
+      "instructions": "The best next action for a web research agent answering `question`, given `sources`, `information_gaps`, `clarifications`, `previous_actions` and `budget`.",
+      "criteria": {
+       "search": "`sources` do not yet contain enough reliable evidence to answer `question`, and another web search is likely to close an entry in `information_gaps`.",
+       "clarify": "`question` is ambiguous or underspecified in a way only the user can resolve, and `clarifications` does not already resolve it.",
+       "answer": "`sources` already support a truthful, complete answer to `question`, or further searching is unlikely to add anything."
+      }
+     },
+     "evidence": {
+      "type": "score",
+      "instructions": "How well `sources` support a truthful, complete answer to `question`.",
+      "criteria": [
+       "No relevant evidence has been retrieved.",
+       "Related material only; nothing addresses the question directly.",
+       "Partial evidence: part of the question is answered, or a single weak source supports it.",
+       "Good evidence: a reliable source answers the question directly, with minor gaps.",
+       "Strong evidence: multiple reliable sources agree and fully answer the question."
+      ]
+     },
+     "ambiguous": {
+      "type": "noul",
+      "instructions": "`question` has more than one plausible interpretation that would change the answer, and `clarifications` does not settle which one the user means."
+     }
+    },
+    "state": {
+     "question": "What is the best laptop?",
+     "clarifications": [
+      {
+       "question": "What do you mean by 'best' - which criteria matter most to you?",
+       "answer": "for travel"
+      }
+     ],
+     "search_history": [
+      {
+       "query": "What is the best laptop?",
+       "new_sources": [
+        1,
+        2
+       ]
+      }
+     ],
+     "sources": [],
+     "previous_actions": [
+      {
+       "step": 1,
+       "action": "clarify",
+       "confidence": 0.775
+      },
+      {
+       "step": 2,
+       "action": "search",
+       "confidence": 0.775
+      },
+      {
+       "step": 3,
+       "action": "answer",
+       "confidence": 0.775
+      }
+     ],
+     "information_gaps": [],
+     "confidence": 0.125,
+     "budget": {
+      "searches_used": 0,
+      "max_searches": 4,
+      "clarifications_used": 1,
+      "max_clarifications": 2
+     }
+    }
+   },
+   {
+    "llm": "query",
+    "system": "You write web search queries for a research agent. Given the agent's state, write the single search query most likely to close its information gaps. Do not repeat a query from search_history. Reply with the query only.",
+    "prompt": "{\n \"question\": \"What is the best laptop?\",\n \"clarifications\": [\n  {\n   \"question\": \"What do you mean by 'best' - which criteria matter most to you?\",\n   \"answer\": \"for travel\"\n  }\n ],\n \"search_history\": [],\n \"sources\": [],\n \"previous_actions\": [\n  {\n   \"step\": 1,\n   \"action\": \"clarify\",\n   \"confidence\": 0.775\n  },\n  {\n   \"step\": 2,\n   \"action\": \"search\",\n   \"confidence\": 0.775\n  }\n ],\n \"information_gaps\": [],\n \"confidence\": 0.125,\n \"budget\": {\n  \"searches_used\": 0,\n  \"max_searches\": 4,\n  \"clarifications_used\": 1,\n  \"max_clarifications\": 2\n }\n}",
+    "effort": "low"
+   },
+   {
+    "llm": "digest",
+    "system": "You read web pages for a research agent. For each NEW page, write a 2-4 sentence summary of what it says that bears on the user's question (state facts, figures and who claims them; note if the page is low-quality or contradicts another source) and mark whether it is relevant. Then list what is still unknown or unverified for answering the question as short information gaps (at most 4, each under 15 words), taking the earlier sources into account. Use an empty list if nothing is missing. Be concise and never repeat yourself.",
+    "prompt": "AGENT STATE:\n{\n \"question\": \"What is the best laptop?\",\n \"clarifications\": [\n  {\n   \"question\": \"What do you mean by 'best' - which criteria matter most to you?\",\n   \"answer\": \"for travel\"\n  }\n ],\n \"search_history\": [\n  {\n   \"query\": \"What is the best laptop?\",\n   \"new_sources\": [\n    1,\n    2\n   ]\n  }\n ],\n \"sources\": [],\n \"previous_actions\": [\n  {\n   \"step\": 1,\n   \"action\": \"clarify\",\n   \"confidence\": 0.775\n  },\n  {\n   \"step\": 2,\n   \"action\": \"search\",\n   \"confidence\": 0.775\n  }\n ],\n \"information_gaps\": [],\n \"confidence\": 0.125,\n \"budget\": {\n  \"searches_used\": 0,\n  \"max_searches\": 4,\n  \"clarifications_used\": 1,\n  \"max_clarifications\": 2\n }\n}\n\nNEW PAGES:\n[1] Mock result 1 for 'What is the best laptop?'\nhttps://example.com/what-is-the-best-laptop/1\nMock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. \n\n[2] Mock result 2 for 'What is the best laptop?'\nhttps://example.com/what-is-the-best-laptop/2\nMock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. ",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "sources": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "integer"
+         },
+         "relevant": {
+          "type": "boolean"
+         },
+         "summary": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "id",
+         "relevant",
+         "summary"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "information_gaps": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      }
+     },
+     "required": [
+      "sources",
+      "information_gaps"
+     ],
+     "additionalProperties": false
+    },
+    "effort": "low"
+   },
+   {
+    "jev": {
+     "next_action": {
+      "type": "choice",
+      "instructions": "The best next action for a web research agent answering `question`, given `sources`, `information_gaps`, `clarifications`, `previous_actions` and `budget`.",
+      "criteria": {
+       "search": "`sources` do not yet contain enough reliable evidence to answer `question`, and another web search is likely to close an entry in `information_gaps`.",
+       "clarify": "`question` is ambiguous or underspecified in a way only the user can resolve, and `clarifications` does not already resolve it.",
+       "answer": "`sources` already support a truthful, complete answer to `question`, or further searching is unlikely to add anything."
+      }
+     },
+     "evidence": {
+      "type": "score",
+      "instructions": "How well `sources` support a truthful, complete answer to `question`.",
+      "criteria": [
+       "No relevant evidence has been retrieved.",
+       "Related material only; nothing addresses the question directly.",
+       "Partial evidence: part of the question is answered, or a single weak source supports it.",
+       "Good evidence: a reliable source answers the question directly, with minor gaps.",
+       "Strong evidence: multiple reliable sources agree and fully answer the question."
+      ]
+     },
+     "ambiguous": {
+      "type": "noul",
+      "instructions": "`question` has more than one plausible interpretation that would change the answer, and `clarifications` does not settle which one the user means."
+     }
+    },
+    "state": {
+     "question": "What is the best laptop?",
+     "clarifications": [
+      {
+       "question": "What do you mean by 'best' - which criteria matter most to you?",
+       "answer": "for travel"
+      }
+     ],
+     "search_history": [
+      {
+       "query": "What is the best laptop?",
+       "new_sources": [
+        1,
+        2
+       ]
+      }
+     ],
+     "sources": [
+      {
+       "id": 1,
+       "title": "Mock result 1 for 'What is the best laptop?'",
+       "url": "https://example.com/what-is-the-best-laptop/1",
+       "relevant": true,
+       "summary": "Mock summary of Mock result 1 for 'What is the best laptop?'."
+      },
+      {
+       "id": 2,
+       "title": "Mock result 2 for 'What is the best laptop?'",
+       "url": "https://example.com/what-is-the-best-laptop/2",
+       "relevant": true,
+       "summary": "Mock summary of Mock result 2 for 'What is the best laptop?'."
+      }
+     ],
+     "previous_actions": [
+      {
+       "step": 1,
+       "action": "clarify",
+       "confidence": 0.775
+      },
+      {
+       "step": 2,
+       "action": "search",
+       "confidence": 0.775
+      },
+      {
+       "step": 3,
+       "action": "answer",
+       "confidence": 0.775
+      }
+     ],
+     "information_gaps": [],
+     "confidence": 0.125,
+     "budget": {
+      "searches_used": 1,
+      "max_searches": 4,
+      "clarifications_used": 1,
+      "max_clarifications": 2
+     }
+    }
+   },
+   {
+    "llm": "answer",
+    "system": "You write the final answer for a web research agent. Base factual claims on the listed sources and cite them inline as [id], using only ids that appear in sources. If the sources conflict, say so. If they do not support an answer, say what is and is not known rather than guessing. If the question rests on a false premise or a common misconception, say so plainly. Answer directly first, then give the supporting detail a careful reader needs.",
+    "prompt": "{\n \"question\": \"What is the best laptop?\",\n \"clarifications\": [\n  {\n   \"question\": \"What do you mean by 'best' - which criteria matter most to you?\",\n   \"answer\": \"for travel\"\n  }\n ],\n \"search_history\": [\n  {\n   \"query\": \"What is the best laptop?\",\n   \"new_sources\": [\n    1,\n    2\n   ]\n  }\n ],\n \"sources\": [\n  {\n   \"id\": 1,\n   \"title\": \"Mock result 1 for 'What is the best laptop?'\",\n   \"url\": \"https://example.com/what-is-the-best-laptop/1\",\n   \"relevant\": true,\n   \"summary\": \"Mock summary of Mock result 1 for 'What is the best laptop?'.\"\n  },\n  {\n   \"id\": 2,\n   \"title\": \"Mock result 2 for 'What is the best laptop?'\",\n   \"url\": \"https://example.com/what-is-the-best-laptop/2\",\n   \"relevant\": true,\n   \"summary\": \"Mock summary of Mock result 2 for 'What is the best laptop?'.\"\n  }\n ],\n \"previous_actions\": [\n  {\n   \"step\": 1,\n   \"action\": \"clarify\",\n   \"confidence\": 0.775\n  },\n  {\n   \"step\": 2,\n   \"action\": \"search\",\n   \"confidence\": 0.775\n  },\n  {\n   \"step\": 3,\n   \"action\": \"answer\",\n   \"confidence\": 0.775\n  }\n ],\n \"information_gaps\": [],\n \"confidence\": 0.125,\n \"budget\": {\n  \"searches_used\": 1,\n  \"max_searches\": 4,\n  \"clarifications_used\": 1,\n  \"max_clarifications\": 2\n }\n}",
+    "effort": "medium"
+   },
+   {
+    "jev": {
+     "supported": {
+      "type": "noul",
+      "instructions": "Every factual claim in `draft_answer` is directly supported by the summaries in `sources`."
+     },
+     "responsive": {
+      "type": "noul",
+      "instructions": "`draft_answer` directly and completely answers `question` as refined by `clarifications`."
+     }
+    },
+    "state": {
+     "question": "What is the best laptop?",
+     "clarifications": [
+      {
+       "question": "What do you mean by 'best' - which criteria matter most to you?",
+       "answer": "for travel"
+      }
+     ],
+     "search_history": [
+      {
+       "query": "What is the best laptop?",
+       "new_sources": [
+        1,
+        2
+       ]
+      }
+     ],
+     "sources": [
+      {
+       "id": 1,
+       "title": "Mock result 1 for 'What is the best laptop?'",
+       "url": "https://example.com/what-is-the-best-laptop/1",
+       "relevant": true,
+       "summary": "Mock summary of Mock result 1 for 'What is the best laptop?'."
+      },
+      {
+       "id": 2,
+       "title": "Mock result 2 for 'What is the best laptop?'",
+       "url": "https://example.com/what-is-the-best-laptop/2",
+       "relevant": true,
+       "summary": "Mock summary of Mock result 2 for 'What is the best laptop?'."
+      }
+     ],
+     "previous_actions": [
+      {
+       "step": 1,
+       "action": "clarify",
+       "confidence": 0.775
+      },
+      {
+       "step": 2,
+       "action": "search",
+       "confidence": 0.775
+      },
+      {
+       "step": 3,
+       "action": "answer",
+       "confidence": 0.775
+      }
+     ],
+     "information_gaps": [],
+     "confidence": 0.6875000000000001,
+     "budget": {
+      "searches_used": 1,
+      "max_searches": 4,
+      "clarifications_used": 1,
+      "max_clarifications": 2
+     },
+     "draft_answer": "(offline mock answer) Based on the retrieved sources, here is an answer to: What is the best laptop? [1][2]"
+    }
+   }
+  ],
+  "events": [
+   {
+    "type": "decision",
+    "step": 1,
+    "action": "clarify",
+    "chosen": "clarify",
+    "override": null,
+    "why": "Jev chose CLARIFY with confidence 0.77 (clarify 85%, search 8%, answer 8%). Evidence level 0.5: No relevant evidence has been retrieved. Probability the question is ambiguous: 90%.",
+    "confidence": 0.775,
+    "evidence": 0.125,
+    "details": {
+     "probabilities": {
+      "search": 0.075,
+      "clarify": 0.85,
+      "answer": 0.075
+     },
+     "evidence_score": 0.5,
+     "evidence_level": "No relevant evidence has been retrieved.",
+     "ambiguity": 0.9,
+     "jev_choice": "clarify"
+    },
+    "decider": "jev-controller(mock-jev)"
+   },
+   {
+    "type": "clarify_request",
+    "step": 1,
+    "question": "What do you mean by 'best' - which criteria matter most to you?"
+   },
+   {
+    "type": "clarify_answer",
+    "step": 1,
+    "answer": "for travel"
+   },
+   {
+    "type": "decision",
+    "step": 2,
+    "action": "search",
+    "chosen": "search",
+    "override": null,
+    "why": "Jev chose SEARCH with confidence 0.77 (search 85%, clarify 8%, answer 8%). Evidence level 0.5: No relevant evidence has been retrieved. Probability the question is ambiguous: 10%.",
+    "confidence": 0.775,
+    "evidence": 0.125,
+    "details": {
+     "probabilities": {
+      "search": 0.85,
+      "clarify": 0.075,
+      "answer": 0.075
+     },
+     "evidence_score": 0.5,
+     "evidence_level": "No relevant evidence has been retrieved.",
+     "ambiguity": 0.1,
+     "jev_choice": "search"
+    },
+    "decider": "jev-controller(mock-jev)"
+   },
+   {
+    "type": "search",
+    "step": 2,
+    "query": "What is the best laptop?",
+    "results": 5,
+    "gaps": [],
+    "sources": [
+     {
+      "id": 1,
+      "title": "Mock result 1 for 'What is the best laptop?'",
+      "url": "https://example.com/what-is-the-best-laptop/1",
+      "summary": "Mock summary of Mock result 1 for 'What is the best laptop?'.",
+      "relevant": true,
+      "fetched": true
+     },
+     {
+      "id": 2,
+      "title": "Mock result 2 for 'What is the best laptop?'",
+      "url": "https://example.com/what-is-the-best-laptop/2",
+      "summary": "Mock summary of Mock result 2 for 'What is the best laptop?'.",
+      "relevant": true,
+      "fetched": true
+     }
+    ]
+   },
+   {
+    "type": "decision",
+    "step": 3,
+    "action": "answer",
+    "chosen": "answer",
+    "override": null,
+    "why": "Jev chose ANSWER with confidence 0.77 (answer 85%, search 8%, clarify 8%). Evidence level 2.8: Good evidence: a reliable source answers the question directly, with minor gaps. Probability the question is ambiguous: 10%.",
+    "confidence": 0.775,
+    "evidence": 0.688,
+    "details": {
+     "probabilities": {
+      "search": 0.075,
+      "clarify": 0.075,
+      "answer": 0.85
+     },
+     "evidence_score": 2.7500000000000004,
+     "evidence_level": "Good evidence: a reliable source answers the question directly, with minor gaps.",
+     "ambiguity": 0.1,
+     "jev_choice": "answer"
+    },
+    "decider": "jev-controller(mock-jev)"
+   },
+   {
+    "type": "draft",
+    "step": 3,
+    "attempt": 1,
+    "answer": "(offline mock answer) Based on the retrieved sources, here is an answer to: What is the best laptop? [1][2]"
+   },
+   {
+    "type": "review",
+    "step": 3,
+    "accept": true,
+    "why": "Jev review: claims supported by sources 90%, answers the question 90% (both must reach 50%). Draft accepted.",
+    "details": {
+     "supported": 0.9,
+     "responsive": 0.9
+    }
+   },
+   {
+    "type": "final",
+    "answer": "(offline mock answer) Based on the retrieved sources, here is an answer to: What is the best laptop? [1][2]",
+    "sources": [
+     {
+      "id": 1,
+      "title": "Mock result 1 for 'What is the best laptop?'",
+      "url": "https://example.com/what-is-the-best-laptop/1",
+      "summary": "Mock summary of Mock result 1 for 'What is the best laptop?'.",
+      "relevant": true,
+      "fetched": true
+     },
+     {
+      "id": 2,
+      "title": "Mock result 2 for 'What is the best laptop?'",
+      "url": "https://example.com/what-is-the-best-laptop/2",
+      "summary": "Mock summary of Mock result 2 for 'What is the best laptop?'.",
+      "relevant": true,
+      "fetched": true
+     }
+    ],
+    "metrics": {
+     "searches": 1,
+     "pages_visited": 2,
+     "search_answer_cycles": 1,
+     "clarification_requests": 1,
+     "answer_attempts": 1,
+     "steps": 3,
+     "llm_calls": 4,
+     "llm_input_tokens": 0,
+     "llm_output_tokens": 0,
+     "jev_calls": 4
+    },
+    "backends": {
+     "controller": "jev-controller(mock-jev)",
+     "llm": "mock-llm",
+     "search": "mock-search"
+    }
+   }
+  ],
+  "answer": "(offline mock answer) Based on the retrieved sources, here is an answer to: What is the best laptop? [1][2]",
+  "error": null
+ }
+]

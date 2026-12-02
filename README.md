@@ -55,7 +55,7 @@ what was searched and read, and what is still unknown. Clarifying questions appe
 ```
 question -> [ controller.decide(state) ] -> search  -> LLM writes query -> search -> read pages -> LLM digests
                      ^                      clarify -> LLM writes question -> user answers
-                     |                      answer  -> LLM writes cited draft -> controller.review(draft)
+                     |                      answer  -> LLM writes cited sentences -> code checks -> controller.review(draft)
                      +---- updated state <------------------------------- rejected draft goes back to search
 ```
 
@@ -126,8 +126,15 @@ and each writer sees only what the decider chose for it.
   prompt longer than its context window, so the client warns when a prompt comes close; raise
   `WEBJEV_OLLAMA_NUM_CTX` if it does.
 
-The coarse loop is guarded by a golden test (`tests/golden/coarse.json`, `tests/coarse_capture.py`): it must
-make exactly the LLM and Jev calls the original code made.
+**Answer checks (both loops, `webjev/checks.py`):** the writer returns sentences, each with the ids of the
+sources it cites. Code removes cites to sources the writer wasn't shown and drops any sentence whose
+figures don't appear in its cited sources (years and figures from the question are allowed). The trace's
+`draft` event lists what was dropped and why. If nothing survives, the answer says the sources don't
+support a confident answer.
+
+The coarse loop is guarded by golden tests (`tests/coarse_capture.py`): it must make exactly the LLM and Jev
+calls in `tests/golden/coarse.json`, and may differ from the original code (`coarse_original.json`) only in
+the answer call.
 
 ### Files
 

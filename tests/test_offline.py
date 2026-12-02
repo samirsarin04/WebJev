@@ -10,9 +10,11 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from webjev import checks
 from webjev import jev as J
 from webjev import tools
-from webjev.agent import CONTROLLERS, DECIDERS, LOOPS, Agent, CoarseLoop, ToolLoop, _guard_tools, make_jev, run
+from webjev.agent import (CONTROLLERS, DECIDERS, LOOPS, NO_SUPPORT, Agent, CoarseLoop, ToolLoop, _guard_tools,
+                          make_jev, run)
 from webjev.config import Config
 from webjev.controllers import (CONTEXT_CRITERIA, DECIDE_QUESTIONS, Controller, JevController, JevToolController,
                                 LLMController, LLMToolController, ToolController, tool_actions)
@@ -345,7 +347,7 @@ class ToolLoopRuns(unittest.TestCase):
                 return super().text(task, system, prompt, effort, meta)
 
             def json(self, task, system, prompt, schema, effort="low", meta=None):
-                if task == "propose_queries":
+                if task in ("propose_queries", "answer"):
                     prompts.setdefault(task, []).append(json.loads(prompt))
                 return super().json(task, system, prompt, schema, effort, meta)
 
@@ -575,6 +577,58 @@ class JevLayer(unittest.TestCase):
         self.assertEqual(set(DECIDE_QUESTIONS["next_action"]["criteria"]), {"search", "clarify", "answer"})
 
 
+class AnswerChecks(unittest.TestCase):
+    VIEW = {"question": "How much coffee do the top 2 countries drink?", "clarifications": [],
+            "sources": [{"id": 1, "summary": "The U.S. drinks 14.7% of the world's coffee (2025/26)."},
+                        {"id": 2, "passages": [{"id": "2.1", "text": "Finland: 9.6 kg, 4.1 cups/day; 1,431,000 tonnes."}]}]}
+
+    def test_numbers_ignore_separators_trailing_zeros_and_years(self):
+        self.assertEqual(checks.numbers("1,431,000 tonnes, 14.70% in 2025/2026."), {"1431000", "14.7"})
+
+    def test_unknown_cites_are_removed_and_unbacked_figures_dropped(self):
+        sentences = [
+            {"text": "The U.S. drinks 14.7% of the world's coffee [1].", "cites": [1, 9]},  # 9 isn't in the view
+            {"text": "Finns drink over 10 cups a day.", "cites": [2]},                      # misread figure
+            {"text": "Finland: 4.1 cups a day.", "cites": [1]},                              # figure is in [2], not [1]
+            {"text": "In 2025 the top 2 drank 1,431,000 tonnes.", "cites": []},            # any source, year, question
+        ]
+        kept, dropped = checks.check_answer(sentences, self.VIEW)
+        self.assertEqual(kept, [{"text": "The U.S. drinks 14.7% of the world's coffee.", "cites": [1]},
+                                {"text": "In 2025 the top 2 drank 1,431,000 tonnes.", "cites": []}])
+        self.assertEqual(len(dropped), 2)
+        self.assertIn("10", dropped[0])
+
+    def test_render(self):
+        self.assertEqual(checks.render([{"text": "A.", "cites": [1, 2]}, {"text": "B.", "cites": []}]), "A. [1][2] B.")
+
+    def test_both_loops_drop_unbacked_sentences_and_record_why(self):
+        class Inventing(MockLLM):
+            def json(self, task, system, prompt, schema, effort="low", meta=None):
+                if task == "answer":
+                    ids = [s["id"] for s in meta["sources"]][:1]
+                    return {"sentences": [{"text": "Backed by the sources.", "cites": ids},
+                                          {"text": "That is 42% more.", "cites": ids}]}
+                return super().json(task, system, prompt, schema, effort, meta)
+
+        for loop in LOOPS:
+            with mock.patch("webjev.agent.make_llm", lambda c: Inventing()):
+                rec = run("Do vaccines cause autism?", decider="llm", loop=loop, cfg=cfg())
+            self.assertEqual(rec["answer"], "Backed by the sources. [1]")
+            draft = next(e for e in rec["events"] if e["type"] == "draft")
+            self.assertIn("42", draft["dropped"][0])
+
+    def test_a_draft_with_nothing_backed_says_so(self):
+        class Inventing(MockLLM):
+            def json(self, task, system, prompt, schema, effort="low", meta=None):
+                if task == "answer":
+                    return {"sentences": [{"text": "It is 42%.", "cites": []}]}
+                return super().json(task, system, prompt, schema, effort, meta)
+
+        with mock.patch("webjev.agent.make_llm", lambda c: Inventing()):
+            rec = run("Do vaccines cause autism?", decider="llm", loop="coarse", cfg=cfg(max_answer_attempts=1))
+        self.assertEqual(rec["answer"], NO_SUPPORT)
+
+
 class SchemaLimits(unittest.TestCase):
     def test_llm_choices_are_capped_and_api_providers_get_no_max_items(self):
         schemas = []
@@ -602,13 +656,26 @@ class OllamaPromptSize(unittest.TestCase):
 
 
 class CoarseGolden(unittest.TestCase):
-    """The coarse loop must make exactly the LLM and Jev calls the original code made (coarse_capture.py)."""
+    """The coarse loop keeps its original decision structure (coarse_capture.py, PREMISE.md condition 1)."""
 
-    def test_coarse_loop_matches_the_original(self):
+    @staticmethod
+    def golden(name):
+        return json.loads((Path(__file__).parent / "golden" / name).read_text(encoding="utf-8"))
+
+    def test_coarse_loop_matches_the_baseline(self):
         import coarse_capture
-        golden = json.loads((Path(__file__).parent / "golden" / "coarse.json").read_text(encoding="utf-8"))
-        diffs = coarse_capture.contains(golden, coarse_capture.capture())
+        diffs = coarse_capture.contains(self.golden("coarse.json"), coarse_capture.capture())
         self.assertEqual(diffs, [], "the coarse loop changed:\n" + "\n".join(diffs[:10]))
+
+    def test_coarse_loop_differs_from_the_original_only_in_the_answer_call(self):
+        import coarse_capture
+        original, now = self.golden("coarse_original.json"), coarse_capture.capture()
+        for run_o, run_n in zip(original, now):
+            self.assertEqual([c.get("llm") or "jev" for c in run_o["calls"]],
+                             [c.get("llm") or "jev" for c in run_n["calls"]])      # same calls, same order
+            for o, n in zip(run_o["calls"], run_n["calls"]):
+                if o.get("llm") != "answer":
+                    self.assertEqual(coarse_capture.contains(o, n), [])
 
 
 if __name__ == "__main__":

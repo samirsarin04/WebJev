@@ -1,12 +1,17 @@
-"""Golden recording of the coarse loop, which must stay as originally written (PREMISE.md, condition 1).
+"""Golden recordings of the coarse loop, which keeps its original decision structure (PREMISE.md, condition 1).
 
 `capture()` runs the coarse loop offline for both deciders and records every LLM call (task, prompts,
-schema) and Jev request (state, questions), plus the run's events. `tests/golden/coarse.json` was recorded
-from the original code (commit f80fb5b); the `CoarseGolden` test replays the same runs on the current code.
+schema) and Jev request (state, questions), plus the run's events. The `CoarseGolden` test replays the
+same runs on the current code against two recordings:
 
-Regenerate only from that commit, never from the working tree:
-    git archive f80fb5b | tar -x -C /tmp/head
-    python tests/coarse_capture.py /tmp/head tests/golden/coarse.json
+  tests/golden/coarse_original.json  the original code (commit f80fb5b). The current coarse loop may differ
+                                     from it only in the answer call (cited sentences, shared with the tools loop).
+  tests/golden/coarse.json           the current baseline: the coarse loop must match it exactly.
+
+Re-record the baseline only for a deliberate change to the coarse loop, from the working tree:
+    python tests/coarse_capture.py . tests/golden/coarse.json
+The original is recorded from that commit:
+    git archive f80fb5b | tar -x -C /tmp/head && python tests/coarse_capture.py /tmp/head tests/golden/coarse_original.json
 """
 from __future__ import annotations
 

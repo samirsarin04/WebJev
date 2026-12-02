@@ -70,9 +70,14 @@ effect of the architecture.
 
 ## Conditions for a clean comparison
 
-1. The coarse loop keeps its original design: the LLM reads and summarizes pages inside the search action.
-2. Budgets and guardrails are shared by all four cells. Writer prompts, writer views and the draft review
-   are shared by the two deciders within each loop; across loops they differ by design.
+1. The coarse loop keeps its original decision structure: the LLM reads and summarizes pages inside the
+   search action, and the decider makes only the high-level decisions.
+2. Budgets, guardrails, the answer format and the answer's code checks are shared by all four cells. Every
+   answer is written as sentences that cite their sources; code drops cites to sources the writer wasn't
+   shown, and any sentence with a figure its cited sources don't contain. Writer prompts, writer views and
+   the draft review are shared by the two deciders within each loop; across loops they differ by design.
+   The figure check compares against the coarse loop's LLM summaries but the tools loop's page text, so
+   it protects the tools loop more: an interaction with the architecture, not a confound.
 3. A tools-loop read costs a step, so under the same step limit that loop gets fewer search-and-read
    rounds. Report this as part of the architecture effect.
 4. The headline is a difference of differences, so it is noisier than any single comparison. Size the

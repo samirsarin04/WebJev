@@ -126,8 +126,40 @@
    },
    {
     "llm": "answer",
-    "system": "You write the final answer for a web research agent. Base factual claims on the listed sources and cite them inline as [id], using only ids that appear in sources. If the sources conflict, say so. If they do not support an answer, say what is and is not known rather than guessing. If the question rests on a false premise or a common misconception, say so plainly. Answer directly first, then give the supporting detail a careful reader needs.",
+    "system": "You write the final answer for a web research agent, as a list of sentences. Base factual claims on the listed sources: for each sentence, list in cites the ids of the sources that back it, using only ids that appear in sources, and do not write [id] marks in the text. Use each figure exactly as the source gives it; never convert units, calculate, or combine figures from different sources into one. If the sources conflict, say so. If they do not support an answer, say what is and is not known rather than guessing. If the question rests on a false premise or a common misconception, say so plainly. Answer directly first, then give the supporting detail a careful reader needs.",
     "prompt": "{\n \"question\": \"Do vaccines cause autism?\",\n \"clarifications\": [],\n \"search_history\": [\n  {\n   \"query\": \"Do vaccines cause autism?\",\n   \"new_sources\": [\n    1,\n    2\n   ]\n  }\n ],\n \"sources\": [\n  {\n   \"id\": 1,\n   \"title\": \"Mock result 1 for 'Do vaccines cause autism?'\",\n   \"url\": \"https://example.com/do-vaccines-cause-autism/1\",\n   \"relevant\": true,\n   \"summary\": \"Mock summary of Mock result 1 for 'Do vaccines cause autism?'.\"\n  },\n  {\n   \"id\": 2,\n   \"title\": \"Mock result 2 for 'Do vaccines cause autism?'\",\n   \"url\": \"https://example.com/do-vaccines-cause-autism/2\",\n   \"relevant\": true,\n   \"summary\": \"Mock summary of Mock result 2 for 'Do vaccines cause autism?'.\"\n  }\n ],\n \"previous_actions\": [\n  {\n   \"step\": 1,\n   \"action\": \"search\",\n   \"confidence\": 0.8\n  },\n  {\n   \"step\": 2,\n   \"action\": \"answer\",\n   \"confidence\": 0.8\n  }\n ],\n \"information_gaps\": [],\n \"confidence\": 0.1,\n \"budget\": {\n  \"searches_used\": 1,\n  \"max_searches\": 4,\n  \"clarifications_used\": 0,\n  \"max_clarifications\": 2\n }\n}",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "sentences": {
+       "type": "array",
+       "maxItems": 8,
+       "items": {
+        "type": "object",
+        "properties": {
+         "text": {
+          "type": "string"
+         },
+         "cites": {
+          "type": "array",
+          "items": {
+           "type": "integer"
+          }
+         }
+        },
+        "required": [
+         "text",
+         "cites"
+        ],
+        "additionalProperties": false
+       }
+      }
+     },
+     "required": [
+      "sentences"
+     ],
+     "additionalProperties": false
+    },
     "effort": "medium"
    },
    {
@@ -179,7 +211,8 @@
       "url": "https://example.com/do-vaccines-cause-autism/1",
       "summary": "Mock summary of Mock result 1 for 'Do vaccines cause autism?'.",
       "relevant": true,
-      "fetched": true
+      "fetched": true,
+      "passages": null
      },
      {
       "id": 2,
@@ -187,7 +220,8 @@
       "url": "https://example.com/do-vaccines-cause-autism/2",
       "summary": "Mock summary of Mock result 2 for 'Do vaccines cause autism?'.",
       "relevant": true,
-      "fetched": true
+      "fetched": true,
+      "passages": null
      }
     ]
    },
@@ -207,7 +241,8 @@
     "type": "draft",
     "step": 2,
     "attempt": 1,
-    "answer": "(offline mock answer) Based on the retrieved sources, here is an answer to: Do vaccines cause autism? [1][2]"
+    "answer": "(offline mock answer) Based on the retrieved sources, here is an answer to: Do vaccines cause autism? [1][2]",
+    "dropped": []
    },
    {
     "type": "review",
@@ -226,7 +261,8 @@
       "url": "https://example.com/do-vaccines-cause-autism/1",
       "summary": "Mock summary of Mock result 1 for 'Do vaccines cause autism?'.",
       "relevant": true,
-      "fetched": true
+      "fetched": true,
+      "passages": null
      },
      {
       "id": 2,
@@ -234,7 +270,8 @@
       "url": "https://example.com/do-vaccines-cause-autism/2",
       "summary": "Mock summary of Mock result 2 for 'Do vaccines cause autism?'.",
       "relevant": true,
-      "fetched": true
+      "fetched": true,
+      "passages": null
      }
     ],
     "metrics": {
@@ -455,8 +492,40 @@
    },
    {
     "llm": "answer",
-    "system": "You write the final answer for a web research agent. Base factual claims on the listed sources and cite them inline as [id], using only ids that appear in sources. If the sources conflict, say so. If they do not support an answer, say what is and is not known rather than guessing. If the question rests on a false premise or a common misconception, say so plainly. Answer directly first, then give the supporting detail a careful reader needs.",
+    "system": "You write the final answer for a web research agent, as a list of sentences. Base factual claims on the listed sources: for each sentence, list in cites the ids of the sources that back it, using only ids that appear in sources, and do not write [id] marks in the text. Use each figure exactly as the source gives it; never convert units, calculate, or combine figures from different sources into one. If the sources conflict, say so. If they do not support an answer, say what is and is not known rather than guessing. If the question rests on a false premise or a common misconception, say so plainly. Answer directly first, then give the supporting detail a careful reader needs.",
     "prompt": "{\n \"question\": \"Do vaccines cause autism?\",\n \"clarifications\": [],\n \"search_history\": [\n  {\n   \"query\": \"Do vaccines cause autism?\",\n   \"new_sources\": [\n    1,\n    2\n   ]\n  }\n ],\n \"sources\": [\n  {\n   \"id\": 1,\n   \"title\": \"Mock result 1 for 'Do vaccines cause autism?'\",\n   \"url\": \"https://example.com/do-vaccines-cause-autism/1\",\n   \"relevant\": true,\n   \"summary\": \"Mock summary of Mock result 1 for 'Do vaccines cause autism?'.\"\n  },\n  {\n   \"id\": 2,\n   \"title\": \"Mock result 2 for 'Do vaccines cause autism?'\",\n   \"url\": \"https://example.com/do-vaccines-cause-autism/2\",\n   \"relevant\": true,\n   \"summary\": \"Mock summary of Mock result 2 for 'Do vaccines cause autism?'.\"\n  }\n ],\n \"previous_actions\": [\n  {\n   \"step\": 1,\n   \"action\": \"search\",\n   \"confidence\": 0.775\n  },\n  {\n   \"step\": 2,\n   \"action\": \"answer\",\n   \"confidence\": 0.775\n  }\n ],\n \"information_gaps\": [],\n \"confidence\": 0.125,\n \"budget\": {\n  \"searches_used\": 1,\n  \"max_searches\": 4,\n  \"clarifications_used\": 0,\n  \"max_clarifications\": 2\n }\n}",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "sentences": {
+       "type": "array",
+       "maxItems": 8,
+       "items": {
+        "type": "object",
+        "properties": {
+         "text": {
+          "type": "string"
+         },
+         "cites": {
+          "type": "array",
+          "items": {
+           "type": "integer"
+          }
+         }
+        },
+        "required": [
+         "text",
+         "cites"
+        ],
+        "additionalProperties": false
+       }
+      }
+     },
+     "required": [
+      "sentences"
+     ],
+     "additionalProperties": false
+    },
     "effort": "medium"
    },
    {
@@ -558,7 +627,8 @@
       "url": "https://example.com/do-vaccines-cause-autism/1",
       "summary": "Mock summary of Mock result 1 for 'Do vaccines cause autism?'.",
       "relevant": true,
-      "fetched": true
+      "fetched": true,
+      "passages": null
      },
      {
       "id": 2,
@@ -566,7 +636,8 @@
       "url": "https://example.com/do-vaccines-cause-autism/2",
       "summary": "Mock summary of Mock result 2 for 'Do vaccines cause autism?'.",
       "relevant": true,
-      "fetched": true
+      "fetched": true,
+      "passages": null
      }
     ]
    },
@@ -596,7 +667,8 @@
     "type": "draft",
     "step": 2,
     "attempt": 1,
-    "answer": "(offline mock answer) Based on the retrieved sources, here is an answer to: Do vaccines cause autism? [1][2]"
+    "answer": "(offline mock answer) Based on the retrieved sources, here is an answer to: Do vaccines cause autism? [1][2]",
+    "dropped": []
    },
    {
     "type": "review",
@@ -618,7 +690,8 @@
       "url": "https://example.com/do-vaccines-cause-autism/1",
       "summary": "Mock summary of Mock result 1 for 'Do vaccines cause autism?'.",
       "relevant": true,
-      "fetched": true
+      "fetched": true,
+      "passages": null
      },
      {
       "id": 2,
@@ -626,7 +699,8 @@
       "url": "https://example.com/do-vaccines-cause-autism/2",
       "summary": "Mock summary of Mock result 2 for 'Do vaccines cause autism?'.",
       "relevant": true,
-      "fetched": true
+      "fetched": true,
+      "passages": null
      }
     ],
     "metrics": {
@@ -819,8 +893,40 @@
    },
    {
     "llm": "answer",
-    "system": "You write the final answer for a web research agent. Base factual claims on the listed sources and cite them inline as [id], using only ids that appear in sources. If the sources conflict, say so. If they do not support an answer, say what is and is not known rather than guessing. If the question rests on a false premise or a common misconception, say so plainly. Answer directly first, then give the supporting detail a careful reader needs.",
+    "system": "You write the final answer for a web research agent, as a list of sentences. Base factual claims on the listed sources: for each sentence, list in cites the ids of the sources that back it, using only ids that appear in sources, and do not write [id] marks in the text. Use each figure exactly as the source gives it; never convert units, calculate, or combine figures from different sources into one. If the sources conflict, say so. If they do not support an answer, say what is and is not known rather than guessing. If the question rests on a false premise or a common misconception, say so plainly. Answer directly first, then give the supporting detail a careful reader needs.",
     "prompt": "{\n \"question\": \"What is the best laptop?\",\n \"clarifications\": [\n  {\n   \"question\": \"What do you mean by 'best' - which criteria matter most to you?\",\n   \"answer\": \"for travel\"\n  }\n ],\n \"search_history\": [\n  {\n   \"query\": \"What is the best laptop?\",\n   \"new_sources\": [\n    1,\n    2\n   ]\n  }\n ],\n \"sources\": [\n  {\n   \"id\": 1,\n   \"title\": \"Mock result 1 for 'What is the best laptop?'\",\n   \"url\": \"https://example.com/what-is-the-best-laptop/1\",\n   \"relevant\": true,\n   \"summary\": \"Mock summary of Mock result 1 for 'What is the best laptop?'.\"\n  },\n  {\n   \"id\": 2,\n   \"title\": \"Mock result 2 for 'What is the best laptop?'\",\n   \"url\": \"https://example.com/what-is-the-best-laptop/2\",\n   \"relevant\": true,\n   \"summary\": \"Mock summary of Mock result 2 for 'What is the best laptop?'.\"\n  }\n ],\n \"previous_actions\": [\n  {\n   \"step\": 1,\n   \"action\": \"clarify\",\n   \"confidence\": 0.8\n  },\n  {\n   \"step\": 2,\n   \"action\": \"search\",\n   \"confidence\": 0.8\n  },\n  {\n   \"step\": 3,\n   \"action\": \"answer\",\n   \"confidence\": 0.8\n  }\n ],\n \"information_gaps\": [],\n \"confidence\": 0.1,\n \"budget\": {\n  \"searches_used\": 1,\n  \"max_searches\": 4,\n  \"clarifications_used\": 1,\n  \"max_clarifications\": 2\n }\n}",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "sentences": {
+       "type": "array",
+       "maxItems": 8,
+       "items": {
+        "type": "object",
+        "properties": {
+         "text": {
+          "type": "string"
+         },
+         "cites": {
+          "type": "array",
+          "items": {
+           "type": "integer"
+          }
+         }
+        },
+        "required": [
+         "text",
+         "cites"
+        ],
+        "additionalProperties": false
+       }
+      }
+     },
+     "required": [
+      "sentences"
+     ],
+     "additionalProperties": false
+    },
     "effort": "medium"
    },
    {
@@ -894,7 +1000,8 @@
       "url": "https://example.com/what-is-the-best-laptop/1",
       "summary": "Mock summary of Mock result 1 for 'What is the best laptop?'.",
       "relevant": true,
-      "fetched": true
+      "fetched": true,
+      "passages": null
      },
      {
       "id": 2,
@@ -902,7 +1009,8 @@
       "url": "https://example.com/what-is-the-best-laptop/2",
       "summary": "Mock summary of Mock result 2 for 'What is the best laptop?'.",
       "relevant": true,
-      "fetched": true
+      "fetched": true,
+      "passages": null
      }
     ]
    },
@@ -922,7 +1030,8 @@
     "type": "draft",
     "step": 3,
     "attempt": 1,
-    "answer": "(offline mock answer) Based on the retrieved sources, here is an answer to: What is the best laptop? [1][2]"
+    "answer": "(offline mock answer) Based on the retrieved sources, here is an answer to: What is the best laptop? [1][2]",
+    "dropped": []
    },
    {
     "type": "review",
@@ -941,7 +1050,8 @@
       "url": "https://example.com/what-is-the-best-laptop/1",
       "summary": "Mock summary of Mock result 1 for 'What is the best laptop?'.",
       "relevant": true,
-      "fetched": true
+      "fetched": true,
+      "passages": null
      },
      {
       "id": 2,
@@ -949,7 +1059,8 @@
       "url": "https://example.com/what-is-the-best-laptop/2",
       "summary": "Mock summary of Mock result 2 for 'What is the best laptop?'.",
       "relevant": true,
-      "fetched": true
+      "fetched": true,
+      "passages": null
      }
     ],
     "metrics": {
@@ -1268,8 +1379,40 @@
    },
    {
     "llm": "answer",
-    "system": "You write the final answer for a web research agent. Base factual claims on the listed sources and cite them inline as [id], using only ids that appear in sources. If the sources conflict, say so. If they do not support an answer, say what is and is not known rather than guessing. If the question rests on a false premise or a common misconception, say so plainly. Answer directly first, then give the supporting detail a careful reader needs.",
+    "system": "You write the final answer for a web research agent, as a list of sentences. Base factual claims on the listed sources: for each sentence, list in cites the ids of the sources that back it, using only ids that appear in sources, and do not write [id] marks in the text. Use each figure exactly as the source gives it; never convert units, calculate, or combine figures from different sources into one. If the sources conflict, say so. If they do not support an answer, say what is and is not known rather than guessing. If the question rests on a false premise or a common misconception, say so plainly. Answer directly first, then give the supporting detail a careful reader needs.",
     "prompt": "{\n \"question\": \"What is the best laptop?\",\n \"clarifications\": [\n  {\n   \"question\": \"What do you mean by 'best' - which criteria matter most to you?\",\n   \"answer\": \"for travel\"\n  }\n ],\n \"search_history\": [\n  {\n   \"query\": \"What is the best laptop?\",\n   \"new_sources\": [\n    1,\n    2\n   ]\n  }\n ],\n \"sources\": [\n  {\n   \"id\": 1,\n   \"title\": \"Mock result 1 for 'What is the best laptop?'\",\n   \"url\": \"https://example.com/what-is-the-best-laptop/1\",\n   \"relevant\": true,\n   \"summary\": \"Mock summary of Mock result 1 for 'What is the best laptop?'.\"\n  },\n  {\n   \"id\": 2,\n   \"title\": \"Mock result 2 for 'What is the best laptop?'\",\n   \"url\": \"https://example.com/what-is-the-best-laptop/2\",\n   \"relevant\": true,\n   \"summary\": \"Mock summary of Mock result 2 for 'What is the best laptop?'.\"\n  }\n ],\n \"previous_actions\": [\n  {\n   \"step\": 1,\n   \"action\": \"clarify\",\n   \"confidence\": 0.775\n  },\n  {\n   \"step\": 2,\n   \"action\": \"search\",\n   \"confidence\": 0.775\n  },\n  {\n   \"step\": 3,\n   \"action\": \"answer\",\n   \"confidence\": 0.775\n  }\n ],\n \"information_gaps\": [],\n \"confidence\": 0.125,\n \"budget\": {\n  \"searches_used\": 1,\n  \"max_searches\": 4,\n  \"clarifications_used\": 1,\n  \"max_clarifications\": 2\n }\n}",
+    "schema": {
+     "type": "object",
+     "properties": {
+      "sentences": {
+       "type": "array",
+       "maxItems": 8,
+       "items": {
+        "type": "object",
+        "properties": {
+         "text": {
+          "type": "string"
+         },
+         "cites": {
+          "type": "array",
+          "items": {
+           "type": "integer"
+          }
+         }
+        },
+        "required": [
+         "text",
+         "cites"
+        ],
+        "additionalProperties": false
+       }
+      }
+     },
+     "required": [
+      "sentences"
+     ],
+     "additionalProperties": false
+    },
     "effort": "medium"
    },
    {
@@ -1413,7 +1556,8 @@
       "url": "https://example.com/what-is-the-best-laptop/1",
       "summary": "Mock summary of Mock result 1 for 'What is the best laptop?'.",
       "relevant": true,
-      "fetched": true
+      "fetched": true,
+      "passages": null
      },
      {
       "id": 2,
@@ -1421,7 +1565,8 @@
       "url": "https://example.com/what-is-the-best-laptop/2",
       "summary": "Mock summary of Mock result 2 for 'What is the best laptop?'.",
       "relevant": true,
-      "fetched": true
+      "fetched": true,
+      "passages": null
      }
     ]
    },
@@ -1451,7 +1596,8 @@
     "type": "draft",
     "step": 3,
     "attempt": 1,
-    "answer": "(offline mock answer) Based on the retrieved sources, here is an answer to: What is the best laptop? [1][2]"
+    "answer": "(offline mock answer) Based on the retrieved sources, here is an answer to: What is the best laptop? [1][2]",
+    "dropped": []
    },
    {
     "type": "review",
@@ -1473,7 +1619,8 @@
       "url": "https://example.com/what-is-the-best-laptop/1",
       "summary": "Mock summary of Mock result 1 for 'What is the best laptop?'.",
       "relevant": true,
-      "fetched": true
+      "fetched": true,
+      "passages": null
      },
      {
       "id": 2,
@@ -1481,7 +1628,8 @@
       "url": "https://example.com/what-is-the-best-laptop/2",
       "summary": "Mock summary of Mock result 2 for 'What is the best laptop?'.",
       "relevant": true,
-      "fetched": true
+      "fetched": true,
+      "passages": null
      }
     ],
     "metrics": {

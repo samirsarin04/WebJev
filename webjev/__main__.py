@@ -40,6 +40,8 @@ def show(event: dict) -> None:
             print(f"    gap: {gap}")
     elif kind in ("clarify_request", "draft"):
         _show_context(event)
+        for reason in event.get("dropped", []):
+            print(f"  dropped: {reason}")
     elif kind == "review":
         print(f"  review: {event['why']}")
     elif kind == "error":
