@@ -132,6 +132,13 @@ figures don't appear in its cited sources (years and figures from the question a
 `draft` event lists what was dropped and why. If nothing survives, the answer says the sources don't
 support a confident answer.
 
+**Same rules for every provider (`webjev/llm.py`):** schemas carry no provider-specific keywords. Counts a
+reply must meet (one digest entry per page, 1–8 answer sentences, N query candidates) are checked in code
+(`json_checked`): a reply that misses them is re-asked once, naming the problem, and then the code falls
+back (a skipped page gets its snippet; an empty answer is reported as such). A reply cut off at the output
+limit is re-asked once for a brief reply, for Ollama, OpenAI and Anthropic alike. A decider choice that
+still fails is empty, and the loop's fallback applies.
+
 The coarse loop is guarded by golden tests (`tests/coarse_capture.py`): it must make exactly the LLM and Jev
 calls in `tests/golden/coarse.json`, and may differ from the original code (`coarse_original.json`) only in
 the answer call.

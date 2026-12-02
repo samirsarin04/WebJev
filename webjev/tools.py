@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import re
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable
 
 from .config import Config
@@ -52,6 +52,7 @@ def run_query(llm: LLM, searcher: Search, st: RunState, cfg: Config, snap: dict)
 class ReadOutcome:
     pages_read: int          # pages opened and read (a source used from its snippet alone isn't counted)
     sources: list[Source]    # the sources added, with summaries filled in by the digest
+    unsummarized: list[int] = field(default_factory=list)   # sources the digest skipped (their snippet is used)
 
 
 def read_pages(llm: LLM, searcher: Search, st: RunState, cfg: Config, snap: dict,
@@ -85,6 +86,14 @@ def read_pages(llm: LLM, searcher: Search, st: RunState, cfg: Config, snap: dict
                 by_id[item["id"]].summary = item["summary"]
                 by_id[item["id"]].relevant = item["relevant"]
         st.gaps = out["information_gaps"]
+        # A page the digest skipped (even after being re-asked) gets its snippet, as when the digest fails.
+        summarized = {item["id"] for item in out["sources"]}
+        snippets = {r["url"]: r["snippet"] for r in results}
+        unsummarized = [src.id for src in added if src.id not in summarized]
+        for src in added:
+            if src.id not in summarized:
+                src.summary, src.relevant = snippets.get(src.url, ""), True
+        return ReadOutcome(pages_read=pages_read, sources=added, unsummarized=unsummarized)
     return ReadOutcome(pages_read=pages_read, sources=added)
 
 
@@ -95,6 +104,7 @@ class SearchOutcome:
     n_results: int           # results the search returned
     pages_read: int          # new pages opened and read (a source used from its snippet alone isn't counted)
     new_sources: list[dict]  # the sources this search added, after the digest filled in their summaries
+    unsummarized: list[int] = field(default_factory=list)   # sources the digest skipped (their snippet is used)
 
 
 def search(llm: LLM, searcher: Search, st: RunState, cfg: Config, snap: dict) -> SearchOutcome:
@@ -112,7 +122,7 @@ def search(llm: LLM, searcher: Search, st: RunState, cfg: Config, snap: dict) ->
     if not read.sources:
         st.gaps.append(f"The search '{q.query}' returned no new sources.")
     return SearchOutcome(query=q.query, n_results=len(q.results), pages_read=read.pages_read,
-                         new_sources=[vars(s) for s in read.sources])
+                         new_sources=[vars(s) for s in read.sources], unsummarized=read.unsummarized)
 
 
 @dataclass

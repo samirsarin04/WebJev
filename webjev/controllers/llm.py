@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import time
 
-from ..llm import LLM
+from ..llm import LLM, LLMError
 from ..state import Decision, Pick, Review
 from .base import (ACTIONS, CONTEXT_CRITERIA, Controller, ToolController, _unread_ids, kept_passage_ids,
                    tool_actions)
@@ -126,18 +126,21 @@ class LLMToolController(LLMController, ToolController):
     def _choose_ids(self, task: str, system: str, state: dict, ids: list[str], field: str,
                     limit: int | None = None, meta: dict | None = None) -> Pick:
         """Ask the LLM to choose from `ids` (schema-constrained); keep known ids, no repeats, up to `limit`.
-        The list is capped at `limit` (or the number of ids) so a small model can't loop inside it."""
+        If the call fails (e.g. the reply was cut off twice), the choice is empty and the loop's fallback applies."""
         t0 = time.perf_counter()
         schema = {
             "type": "object",
-            "properties": {field: {"type": "array", "items": {"type": "string", "enum": ids},
-                                   "maxItems": limit or len(ids)},
+            "properties": {field: {"type": "array", "items": {"type": "string", "enum": ids}},
                            "rationale": {"type": "string"}},
             "required": [field, "rationale"],
             "additionalProperties": False,
         }
-        out = self.llm.json(task, system, json.dumps(state, ensure_ascii=False, indent=1), schema,
-                            effort="medium", meta=meta if meta is not None else state)
+        try:
+            out = self.llm.json(task, system, json.dumps(state, ensure_ascii=False, indent=1), schema,
+                                effort="medium", meta=meta if meta is not None else state)
+        except LLMError as exc:
+            return Pick(ids=[], rationale=f"The LLM's choice failed ({exc}).", latency_s=time.perf_counter() - t0,
+                        details={"error": str(exc)})
         chosen = list(dict.fromkeys(i for i in out[field] if i in ids))[:limit]
         return Pick(ids=chosen, rationale=out["rationale"], latency_s=time.perf_counter() - t0,
                     details={"requested": out[field]})

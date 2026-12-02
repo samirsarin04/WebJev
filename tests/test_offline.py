@@ -18,7 +18,9 @@ from webjev.agent import (CONTROLLERS, DECIDERS, LOOPS, NO_SUPPORT, Agent, Coars
 from webjev.config import Config
 from webjev.controllers import (CONTEXT_CRITERIA, DECIDE_QUESTIONS, Controller, JevController, JevToolController,
                                 LLMController, LLMToolController, ToolController, tool_actions)
-from webjev.llm import MockLLM, OllamaLLM, without_length_limits
+from webjev import prompts
+from webjev.llm import (BREVITY_NOTE, LLM, AnthropicLLM, LLMCutOff, MockLLM, OllamaLLM, OpenAILLM,
+                        json_checked)
 from webjev.search import MockSearch
 from webjev.state import Pick, RunState, Source
 
@@ -629,8 +631,10 @@ class AnswerChecks(unittest.TestCase):
         self.assertEqual(rec["answer"], NO_SUPPORT)
 
 
-class SchemaLimits(unittest.TestCase):
-    def test_llm_choices_are_capped_and_api_providers_get_no_max_items(self):
+class UniformLimits(unittest.TestCase):
+    """Reply counts and cut-offs are handled in code, the same for Ollama, OpenAI and Anthropic."""
+
+    def test_no_schema_carries_provider_specific_count_keywords(self):
         schemas = []
 
         class Recording(MockLLM):
@@ -638,10 +642,88 @@ class SchemaLimits(unittest.TestCase):
                 schemas.append(schema)
                 return super().json(task, system, prompt, schema, effort, meta)
 
-        snap = {"question": "q", "sources": [{"id": 1, "passages": [{"id": f"1.{i}", "text": "t"} for i in range(9)]}]}
+        snap = {"question": "q", "sources": [{"id": 1, "passages": [{"id": "1.1", "text": "t"}]}]}
         LLMToolController(Recording()).select_context(snap, "answer", limit=6)
-        self.assertEqual(schemas[0]["properties"]["passage_ids"]["maxItems"], 6)
-        self.assertNotIn("maxItems", json.dumps(without_length_limits(schemas[0])))
+        for schema in schemas + [prompts.ANSWER_SCHEMA, prompts.DIGEST_SCHEMA, prompts.QUERIES_SCHEMA]:
+            self.assertNotRegex(json.dumps(schema), "minItems|maxItems")
+
+    def test_every_provider_shares_the_cut_off_retry(self):
+        for provider in (AnthropicLLM, OpenAILLM, OllamaLLM):
+            self.assertIs(provider.json, LLM.json)
+        systems = []
+
+        class Provider(LLM):
+            def _complete(self, task, system, prompt, effort, schema):
+                systems.append(system)
+                if len(systems) == 1:
+                    raise LLMCutOff("cut off")
+                return '{"ok": true}'
+
+        self.assertEqual(Provider().json("t", "sys", "p", {}), {"ok": True})
+        self.assertEqual(systems, ["sys", "sys" + BREVITY_NOTE])
+
+    def test_json_checked_re_asks_once_naming_the_problem(self):
+        replies, systems = [{"n": 0}, {"n": 0}, {"n": 1}], []
+
+        class Scripted(MockLLM):
+            def json(self, task, system, prompt, schema, effort="low", meta=None):
+                systems.append(system)
+                return replies.pop(0)
+
+        out = json_checked(Scripted(), "t", "sys", "p", {}, lambda o: None if o["n"] else "n must be 1.")
+        self.assertEqual((out, len(systems)), ({"n": 0}, 2))        # re-asked once, then returned as is
+        self.assertIn("n must be 1.", systems[1])
+
+    def test_a_page_the_digest_skips_gets_its_snippet(self):
+        asked = []
+
+        class Skipping(MockLLM):
+            def json(self, task, system, prompt, schema, effort="low", meta=None):
+                asked.append(system)
+                return {"sources": [{"id": 1, "relevant": True, "summary": "s1"}], "information_gaps": []}
+
+        st = RunState(question="q")
+        read = tools.read_pages(Skipping(), MockSearch(), st, cfg(), st.snapshot(cfg()), MockSearch().search("q", 2))
+        self.assertEqual(len(asked), 2)                             # re-asked once for the missing page
+        self.assertIn("missing: [2]", asked[1])
+        self.assertEqual(read.unsummarized, [2])
+        self.assertEqual([s.summary for s in read.sources], ["s1", "Mock snippet 2 about q."])
+
+    def test_the_writer_returning_nothing_or_failing_is_reported(self):
+        class Empty(MockLLM):
+            def json(self, task, system, prompt, schema, effort="low", meta=None):
+                return {"sentences": []} if task == "answer" else super().json(task, system, prompt, schema, effort, meta)
+
+        class Failing(MockLLM):
+            def json(self, task, system, prompt, schema, effort="low", meta=None):
+                if task == "answer":
+                    raise LLMCutOff("cut off twice")
+                return super().json(task, system, prompt, schema, effort, meta)
+
+        for llm, reason in ((Empty(), "returned no sentences"), (Failing(), "writer failed")):
+            with mock.patch("webjev.agent.make_llm", lambda c, llm=llm: llm):
+                rec = run("Do vaccines cause autism?", decider="llm", loop="coarse", cfg=cfg(max_answer_attempts=1))
+            self.assertEqual(rec["answer"], NO_SUPPORT)
+            self.assertIsNone(rec["error"])
+            self.assertIn(reason, next(e for e in rec["events"] if e["type"] == "draft")["dropped"][0])
+
+    def test_query_proposals_are_re_asked_until_there_are_n(self):
+        replies = [{"queries": ["a", "a"]}, {"queries": ["a", "b", "c"]}]
+
+        class Scripted(MockLLM):
+            def json(self, task, system, prompt, schema, effort="low", meta=None):
+                return replies.pop(0)
+
+        self.assertEqual(prompts.propose_queries(Scripted(), {"question": "q"}, 3), ["a", "b", "c"])
+
+    def test_a_failed_llm_choice_is_empty_so_the_loop_falls_back(self):
+        class Failing(MockLLM):
+            def json(self, task, system, prompt, schema, effort="low", meta=None):
+                raise LLMCutOff("cut off twice")
+
+        pick = LLMToolController(Failing()).pick({"unread_results": [{"id": "R1"}]}, k=1)
+        self.assertEqual(pick.ids, [])
+        self.assertIn("failed", pick.rationale)
 
 
 class OllamaPromptSize(unittest.TestCase):
@@ -667,13 +749,18 @@ class CoarseGolden(unittest.TestCase):
         diffs = coarse_capture.contains(self.golden("coarse.json"), coarse_capture.capture())
         self.assertEqual(diffs, [], "the coarse loop changed:\n" + "\n".join(diffs[:10]))
 
-    def test_coarse_loop_differs_from_the_original_only_in_the_answer_call(self):
+    def test_coarse_loop_differs_from_the_original_only_in_shared_answer_and_digest_rules(self):
+        """Allowed: the answer call (cited sentences, shared by every cell) and one added rule in the digest's
+        system prompt (one entry per page). Every other call, prompt and Jev request is the original's."""
         import coarse_capture
         original, now = self.golden("coarse_original.json"), coarse_capture.capture()
         for run_o, run_n in zip(original, now):
             self.assertEqual([c.get("llm") or "jev" for c in run_o["calls"]],
                              [c.get("llm") or "jev" for c in run_n["calls"]])      # same calls, same order
             for o, n in zip(run_o["calls"], run_n["calls"]):
+                if o.get("llm") == "digest":
+                    self.assertTrue(n["system"].startswith(o["system"]))
+                    o, n = {k: v for k, v in o.items() if k != "system"}, {k: v for k, v in n.items() if k != "system"}
                 if o.get("llm") != "answer":
                     self.assertEqual(coarse_capture.contains(o, n), [])
 

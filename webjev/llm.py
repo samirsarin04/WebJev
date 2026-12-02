@@ -9,20 +9,11 @@ from __future__ import annotations
 import json
 import os
 import sys
+from typing import Callable
 
 import requests
 
 from .config import FALLBACK_MODELS
-
-
-def without_length_limits(schema: dict) -> dict:
-    """`schema` without `maxItems`. Ollama enforces it during decoding, which keeps a small model from looping
-    inside a JSON list; the API providers' strict schema modes may reject it, so they get the schema without."""
-    if isinstance(schema, dict):
-        return {k: without_length_limits(v) for k, v in schema.items() if k != "maxItems"}
-    if isinstance(schema, list):
-        return [without_length_limits(v) for v in schema]
-    return schema
 
 
 class LLMError(RuntimeError):
@@ -33,7 +24,17 @@ class LLMCutOff(LLMError):
     """The reply hit the output-token limit before finishing."""
 
 
+BREVITY_NOTE = ("\n\nYour previous reply was far too long and was cut off. Be brief and never repeat "
+                "yourself.")
+
+
 class LLM:
+    """A writer/decider LLM. Providers implement `_complete`; everything else here is the same for all of them.
+
+    `json` handles a cut-off reply the same way for every provider: it re-asks once for a brief reply (re-asking
+    unchanged would repeat the same runaway output at temperature 0). Schemas carry no provider-specific
+    keywords; counts the reply must meet are checked in code (`json_checked`).
+    """
     name = "llm"
 
     def __init__(self):
@@ -41,12 +42,36 @@ class LLM:
         self.input_tokens = 0
         self.output_tokens = 0
 
-    def text(self, task: str, system: str, prompt: str, effort: str = "low", meta: dict | None = None) -> str:
+    def _complete(self, task: str, system: str, prompt: str, effort: str, schema: dict | None) -> str:
+        """One request; raise LLMCutOff if the reply hit the output limit."""
         raise NotImplementedError
+
+    def text(self, task: str, system: str, prompt: str, effort: str = "low", meta: dict | None = None) -> str:
+        return self._complete(task, system, prompt, effort, None)
 
     def json(self, task: str, system: str, prompt: str, schema: dict, effort: str = "low",
              meta: dict | None = None) -> dict:
-        raise NotImplementedError
+        try:
+            raw = self._complete(task, system, prompt, effort, schema)
+        except LLMCutOff:
+            raw = self._complete(task, system + BREVITY_NOTE, prompt, effort, schema)
+        try:
+            return json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise LLMError(f"Model returned invalid JSON for task '{task}': {raw[:200]}") from exc
+
+
+def json_checked(llm: LLM, task: str, system: str, prompt: str, schema: dict,
+                 check: Callable[[dict], str | None], effort: str = "low", meta: dict | None = None) -> dict:
+    """`llm.json`, then `check(reply)` (the problem as a sentence, or None). A reply with a problem is re-asked
+    once, naming the problem; the second reply is returned whatever it is, for the caller's fallback.
+    This is how counts (e.g. "one entry per page") are enforced, identically for every provider."""
+    out = llm.json(task, system, prompt, schema, effort=effort, meta=meta)
+    problem = check(out)
+    if problem:
+        out = llm.json(task, f"{system}\n\nYour previous reply was invalid: {problem} Reply again, following "
+                             "every rule.", prompt, schema, effort=effort, meta=meta)
+    return out
 
 
 class AnthropicLLM(LLM):
@@ -64,11 +89,11 @@ class AnthropicLLM(LLM):
         except Exception as exc:
             raise LLMError(f"No Anthropic credentials found. Set ANTHROPIC_API_KEY in .env ({exc})") from exc
 
-    def _call(self, system: str, prompt: str, effort: str, schema: dict | None) -> str:
+    def _complete(self, task, system, prompt, effort, schema):
         anthropic = self._anthropic
         output_config: dict = {"effort": effort}
         if schema is not None:
-            output_config["format"] = {"type": "json_schema", "schema": without_length_limits(schema)}
+            output_config["format"] = {"type": "json_schema", "schema": schema}
         kwargs = dict(
             model=self.model,
             max_tokens=16000,
@@ -103,18 +128,8 @@ class AnthropicLLM(LLM):
         if resp.stop_reason == "refusal":
             raise LLMError("The model declined this request (stop_reason=refusal).")
         if resp.stop_reason == "max_tokens":
-            raise LLMError("The model's reply was cut off at max_tokens.")
+            raise LLMCutOff("The model's reply was cut off at max_tokens.")
         return "".join(block.text for block in resp.content if block.type == "text").strip()
-
-    def text(self, task, system, prompt, effort="low", meta=None):
-        return self._call(system, prompt, effort, None)
-
-    def json(self, task, system, prompt, schema, effort="low", meta=None):
-        raw = self._call(system, prompt, effort, schema)
-        try:
-            return json.loads(raw)
-        except json.JSONDecodeError as exc:
-            raise LLMError(f"Model returned invalid JSON for task '{task}': {raw[:200]}") from exc
 
 
 class OpenAILLM(LLM):
@@ -132,14 +147,13 @@ class OpenAILLM(LLM):
         except openai.OpenAIError as exc:
             raise LLMError("No OpenAI credentials found. Set OPENAI_API_KEY in .env.") from exc
 
-    def _call(self, task: str, system: str, prompt: str, schema: dict | None) -> str:
+    def _complete(self, task, system, prompt, effort, schema):
         openai = self._openai
         kwargs = dict(model=self.model, messages=[{"role": "system", "content": system},
                                                   {"role": "user", "content": prompt}])
         if schema is not None:
             kwargs["response_format"] = {"type": "json_schema",
-                                         "json_schema": {"name": task, "schema": without_length_limits(schema),
-                                                         "strict": True}}
+                                         "json_schema": {"name": task, "schema": schema, "strict": True}}
         try:
             resp = self.client.chat.completions.create(**kwargs)
         except openai.AuthenticationError as exc:
@@ -162,18 +176,8 @@ class OpenAILLM(LLM):
         if getattr(choice.message, "refusal", None):
             raise LLMError(f"The model declined this request: {choice.message.refusal}")
         if choice.finish_reason == "length":
-            raise LLMError("The model's reply was cut off at its output limit.")
+            raise LLMCutOff("The model's reply was cut off at its output limit.")
         return (choice.message.content or "").strip()
-
-    def text(self, task, system, prompt, effort="low", meta=None):
-        return self._call(task, system, prompt, None)
-
-    def json(self, task, system, prompt, schema, effort="low", meta=None):
-        raw = self._call(task, system, prompt, schema)
-        try:
-            return json.loads(raw)
-        except json.JSONDecodeError as exc:
-            raise LLMError(f"Model returned invalid JSON for task '{task}': {raw[:200]}") from exc
 
 
 class OllamaLLM(LLM):
@@ -195,7 +199,7 @@ class OllamaLLM(LLM):
         }
         self.timeout = float(os.environ.get("WEBJEV_OLLAMA_TIMEOUT", "600"))
 
-    def _call(self, system: str, prompt: str, schema: dict | None) -> str:
+    def _complete(self, task, system, prompt, effort, schema):
         payload = {
             "model": self.model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
@@ -235,21 +239,6 @@ class OllamaLLM(LLM):
                   f"reply in num_ctx={self.options['num_ctx']}; Ollama will drop part of it. "
                   "Raise WEBJEV_OLLAMA_NUM_CTX.", file=sys.stderr)
 
-    def text(self, task, system, prompt, effort="low", meta=None):
-        return self._call(system, prompt, None)
-
-    def json(self, task, system, prompt, schema, effort="low", meta=None):
-        try:
-            raw = self._call(system, prompt, schema)
-        except LLMCutOff:
-            # Small local models at temperature 0 can loop inside a JSON string until the output cap.
-            # Re-asking unchanged would loop the same way, so ask once more for a shorter reply.
-            raw = self._call(system + "\n\nYour previous reply was far too long and was cut off. Be brief: "
-                             "short summaries, no repetition.", prompt, schema)
-        try:
-            return json.loads(raw)
-        except json.JSONDecodeError as exc:
-            raise LLMError(f"Model returned invalid JSON for task '{task}': {raw[:200]}") from exc
 
 
 def mock_policy(snapshot: dict) -> str:

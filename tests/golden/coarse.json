@@ -46,7 +46,7 @@
    },
    {
     "llm": "digest",
-    "system": "You read web pages for a research agent. For each NEW page, write a 2-4 sentence summary of what it says that bears on the user's question (state facts, figures and who claims them; note if the page is low-quality or contradicts another source) and mark whether it is relevant. Then list what is still unknown or unverified for answering the question as short information gaps (at most 4, each under 15 words), taking the earlier sources into account. Use an empty list if nothing is missing. Be concise and never repeat yourself.",
+    "system": "You read web pages for a research agent. For each NEW page, write a 2-4 sentence summary of what it says that bears on the user's question (state facts, figures and who claims them; note if the page is low-quality or contradicts another source) and mark whether it is relevant. Then list what is still unknown or unverified for answering the question as short information gaps (at most 4, each under 15 words), taking the earlier sources into account. Use an empty list if nothing is missing. Be concise and never repeat yourself. Return exactly one entry in sources for each NEW page, with that page's id.",
     "prompt": "AGENT STATE:\n{\n \"question\": \"Do vaccines cause autism?\",\n \"clarifications\": [],\n \"search_history\": [\n  {\n   \"query\": \"Do vaccines cause autism?\",\n   \"new_sources\": [\n    1,\n    2\n   ]\n  }\n ],\n \"sources\": [],\n \"previous_actions\": [\n  {\n   \"step\": 1,\n   \"action\": \"search\",\n   \"confidence\": 0.8\n  }\n ],\n \"information_gaps\": [],\n \"confidence\": null,\n \"budget\": {\n  \"searches_used\": 0,\n  \"max_searches\": 4,\n  \"clarifications_used\": 0,\n  \"max_clarifications\": 2\n }\n}\n\nNEW PAGES:\n[1] Mock result 1 for 'Do vaccines cause autism?'\nhttps://example.com/do-vaccines-cause-autism/1\nMock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. \n\n[2] Mock result 2 for 'Do vaccines cause autism?'\nhttps://example.com/do-vaccines-cause-autism/2\nMock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. ",
     "schema": {
      "type": "object",
@@ -126,14 +126,13 @@
    },
    {
     "llm": "answer",
-    "system": "You write the final answer for a web research agent, as a list of sentences. Base factual claims on the listed sources: for each sentence, list in cites the ids of the sources that back it, using only ids that appear in sources, and do not write [id] marks in the text. Use each figure exactly as the source gives it; never convert units, calculate, or combine figures from different sources into one. If the sources conflict, say so. If they do not support an answer, say what is and is not known rather than guessing. If the question rests on a false premise or a common misconception, say so plainly. Answer directly first, then give the supporting detail a careful reader needs.",
+    "system": "You write the final answer for a web research agent, as a list of sentences. Base factual claims on the listed sources: for each sentence, list in cites the ids of the sources that back it, using only ids that appear in sources, and do not write [id] marks in the text. Use each figure exactly as the source gives it; never convert units, calculate, or combine figures from different sources into one. If the sources conflict, say so. If they do not support an answer, say what is and is not known rather than guessing. If the question rests on a false premise or a common misconception, say so plainly. Write between 1 and 8 sentences. Answer directly first, then give the supporting detail a careful reader needs.",
     "prompt": "{\n \"question\": \"Do vaccines cause autism?\",\n \"clarifications\": [],\n \"search_history\": [\n  {\n   \"query\": \"Do vaccines cause autism?\",\n   \"new_sources\": [\n    1,\n    2\n   ]\n  }\n ],\n \"sources\": [\n  {\n   \"id\": 1,\n   \"title\": \"Mock result 1 for 'Do vaccines cause autism?'\",\n   \"url\": \"https://example.com/do-vaccines-cause-autism/1\",\n   \"relevant\": true,\n   \"summary\": \"Mock summary of Mock result 1 for 'Do vaccines cause autism?'.\"\n  },\n  {\n   \"id\": 2,\n   \"title\": \"Mock result 2 for 'Do vaccines cause autism?'\",\n   \"url\": \"https://example.com/do-vaccines-cause-autism/2\",\n   \"relevant\": true,\n   \"summary\": \"Mock summary of Mock result 2 for 'Do vaccines cause autism?'.\"\n  }\n ],\n \"previous_actions\": [\n  {\n   \"step\": 1,\n   \"action\": \"search\",\n   \"confidence\": 0.8\n  },\n  {\n   \"step\": 2,\n   \"action\": \"answer\",\n   \"confidence\": 0.8\n  }\n ],\n \"information_gaps\": [],\n \"confidence\": 0.1,\n \"budget\": {\n  \"searches_used\": 1,\n  \"max_searches\": 4,\n  \"clarifications_used\": 0,\n  \"max_clarifications\": 2\n }\n}",
     "schema": {
      "type": "object",
      "properties": {
       "sentences": {
        "type": "array",
-       "maxItems": 8,
        "items": {
         "type": "object",
         "properties": {
@@ -223,7 +222,8 @@
       "fetched": true,
       "passages": null
      }
-    ]
+    ],
+    "unsummarized": []
    },
    {
     "type": "decision",
@@ -370,7 +370,7 @@
    },
    {
     "llm": "digest",
-    "system": "You read web pages for a research agent. For each NEW page, write a 2-4 sentence summary of what it says that bears on the user's question (state facts, figures and who claims them; note if the page is low-quality or contradicts another source) and mark whether it is relevant. Then list what is still unknown or unverified for answering the question as short information gaps (at most 4, each under 15 words), taking the earlier sources into account. Use an empty list if nothing is missing. Be concise and never repeat yourself.",
+    "system": "You read web pages for a research agent. For each NEW page, write a 2-4 sentence summary of what it says that bears on the user's question (state facts, figures and who claims them; note if the page is low-quality or contradicts another source) and mark whether it is relevant. Then list what is still unknown or unverified for answering the question as short information gaps (at most 4, each under 15 words), taking the earlier sources into account. Use an empty list if nothing is missing. Be concise and never repeat yourself. Return exactly one entry in sources for each NEW page, with that page's id.",
     "prompt": "AGENT STATE:\n{\n \"question\": \"Do vaccines cause autism?\",\n \"clarifications\": [],\n \"search_history\": [\n  {\n   \"query\": \"Do vaccines cause autism?\",\n   \"new_sources\": [\n    1,\n    2\n   ]\n  }\n ],\n \"sources\": [],\n \"previous_actions\": [\n  {\n   \"step\": 1,\n   \"action\": \"search\",\n   \"confidence\": 0.775\n  }\n ],\n \"information_gaps\": [],\n \"confidence\": null,\n \"budget\": {\n  \"searches_used\": 0,\n  \"max_searches\": 4,\n  \"clarifications_used\": 0,\n  \"max_clarifications\": 2\n }\n}\n\nNEW PAGES:\n[1] Mock result 1 for 'Do vaccines cause autism?'\nhttps://example.com/do-vaccines-cause-autism/1\nMock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. Mock page text for https://example.com/do-vaccines-cause-autism/1. \n\n[2] Mock result 2 for 'Do vaccines cause autism?'\nhttps://example.com/do-vaccines-cause-autism/2\nMock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. Mock page text for https://example.com/do-vaccines-cause-autism/2. ",
     "schema": {
      "type": "object",
@@ -492,14 +492,13 @@
    },
    {
     "llm": "answer",
-    "system": "You write the final answer for a web research agent, as a list of sentences. Base factual claims on the listed sources: for each sentence, list in cites the ids of the sources that back it, using only ids that appear in sources, and do not write [id] marks in the text. Use each figure exactly as the source gives it; never convert units, calculate, or combine figures from different sources into one. If the sources conflict, say so. If they do not support an answer, say what is and is not known rather than guessing. If the question rests on a false premise or a common misconception, say so plainly. Answer directly first, then give the supporting detail a careful reader needs.",
+    "system": "You write the final answer for a web research agent, as a list of sentences. Base factual claims on the listed sources: for each sentence, list in cites the ids of the sources that back it, using only ids that appear in sources, and do not write [id] marks in the text. Use each figure exactly as the source gives it; never convert units, calculate, or combine figures from different sources into one. If the sources conflict, say so. If they do not support an answer, say what is and is not known rather than guessing. If the question rests on a false premise or a common misconception, say so plainly. Write between 1 and 8 sentences. Answer directly first, then give the supporting detail a careful reader needs.",
     "prompt": "{\n \"question\": \"Do vaccines cause autism?\",\n \"clarifications\": [],\n \"search_history\": [\n  {\n   \"query\": \"Do vaccines cause autism?\",\n   \"new_sources\": [\n    1,\n    2\n   ]\n  }\n ],\n \"sources\": [\n  {\n   \"id\": 1,\n   \"title\": \"Mock result 1 for 'Do vaccines cause autism?'\",\n   \"url\": \"https://example.com/do-vaccines-cause-autism/1\",\n   \"relevant\": true,\n   \"summary\": \"Mock summary of Mock result 1 for 'Do vaccines cause autism?'.\"\n  },\n  {\n   \"id\": 2,\n   \"title\": \"Mock result 2 for 'Do vaccines cause autism?'\",\n   \"url\": \"https://example.com/do-vaccines-cause-autism/2\",\n   \"relevant\": true,\n   \"summary\": \"Mock summary of Mock result 2 for 'Do vaccines cause autism?'.\"\n  }\n ],\n \"previous_actions\": [\n  {\n   \"step\": 1,\n   \"action\": \"search\",\n   \"confidence\": 0.775\n  },\n  {\n   \"step\": 2,\n   \"action\": \"answer\",\n   \"confidence\": 0.775\n  }\n ],\n \"information_gaps\": [],\n \"confidence\": 0.125,\n \"budget\": {\n  \"searches_used\": 1,\n  \"max_searches\": 4,\n  \"clarifications_used\": 0,\n  \"max_clarifications\": 2\n }\n}",
     "schema": {
      "type": "object",
      "properties": {
       "sentences": {
        "type": "array",
-       "maxItems": 8,
        "items": {
         "type": "object",
         "properties": {
@@ -639,7 +638,8 @@
       "fetched": true,
       "passages": null
      }
-    ]
+    ],
+    "unsummarized": []
    },
    {
     "type": "decision",
@@ -813,7 +813,7 @@
    },
    {
     "llm": "digest",
-    "system": "You read web pages for a research agent. For each NEW page, write a 2-4 sentence summary of what it says that bears on the user's question (state facts, figures and who claims them; note if the page is low-quality or contradicts another source) and mark whether it is relevant. Then list what is still unknown or unverified for answering the question as short information gaps (at most 4, each under 15 words), taking the earlier sources into account. Use an empty list if nothing is missing. Be concise and never repeat yourself.",
+    "system": "You read web pages for a research agent. For each NEW page, write a 2-4 sentence summary of what it says that bears on the user's question (state facts, figures and who claims them; note if the page is low-quality or contradicts another source) and mark whether it is relevant. Then list what is still unknown or unverified for answering the question as short information gaps (at most 4, each under 15 words), taking the earlier sources into account. Use an empty list if nothing is missing. Be concise and never repeat yourself. Return exactly one entry in sources for each NEW page, with that page's id.",
     "prompt": "AGENT STATE:\n{\n \"question\": \"What is the best laptop?\",\n \"clarifications\": [\n  {\n   \"question\": \"What do you mean by 'best' - which criteria matter most to you?\",\n   \"answer\": \"for travel\"\n  }\n ],\n \"search_history\": [\n  {\n   \"query\": \"What is the best laptop?\",\n   \"new_sources\": [\n    1,\n    2\n   ]\n  }\n ],\n \"sources\": [],\n \"previous_actions\": [\n  {\n   \"step\": 1,\n   \"action\": \"clarify\",\n   \"confidence\": 0.8\n  },\n  {\n   \"step\": 2,\n   \"action\": \"search\",\n   \"confidence\": 0.8\n  }\n ],\n \"information_gaps\": [],\n \"confidence\": 0.1,\n \"budget\": {\n  \"searches_used\": 0,\n  \"max_searches\": 4,\n  \"clarifications_used\": 1,\n  \"max_clarifications\": 2\n }\n}\n\nNEW PAGES:\n[1] Mock result 1 for 'What is the best laptop?'\nhttps://example.com/what-is-the-best-laptop/1\nMock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. \n\n[2] Mock result 2 for 'What is the best laptop?'\nhttps://example.com/what-is-the-best-laptop/2\nMock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. ",
     "schema": {
      "type": "object",
@@ -893,14 +893,13 @@
    },
    {
     "llm": "answer",
-    "system": "You write the final answer for a web research agent, as a list of sentences. Base factual claims on the listed sources: for each sentence, list in cites the ids of the sources that back it, using only ids that appear in sources, and do not write [id] marks in the text. Use each figure exactly as the source gives it; never convert units, calculate, or combine figures from different sources into one. If the sources conflict, say so. If they do not support an answer, say what is and is not known rather than guessing. If the question rests on a false premise or a common misconception, say so plainly. Answer directly first, then give the supporting detail a careful reader needs.",
+    "system": "You write the final answer for a web research agent, as a list of sentences. Base factual claims on the listed sources: for each sentence, list in cites the ids of the sources that back it, using only ids that appear in sources, and do not write [id] marks in the text. Use each figure exactly as the source gives it; never convert units, calculate, or combine figures from different sources into one. If the sources conflict, say so. If they do not support an answer, say what is and is not known rather than guessing. If the question rests on a false premise or a common misconception, say so plainly. Write between 1 and 8 sentences. Answer directly first, then give the supporting detail a careful reader needs.",
     "prompt": "{\n \"question\": \"What is the best laptop?\",\n \"clarifications\": [\n  {\n   \"question\": \"What do you mean by 'best' - which criteria matter most to you?\",\n   \"answer\": \"for travel\"\n  }\n ],\n \"search_history\": [\n  {\n   \"query\": \"What is the best laptop?\",\n   \"new_sources\": [\n    1,\n    2\n   ]\n  }\n ],\n \"sources\": [\n  {\n   \"id\": 1,\n   \"title\": \"Mock result 1 for 'What is the best laptop?'\",\n   \"url\": \"https://example.com/what-is-the-best-laptop/1\",\n   \"relevant\": true,\n   \"summary\": \"Mock summary of Mock result 1 for 'What is the best laptop?'.\"\n  },\n  {\n   \"id\": 2,\n   \"title\": \"Mock result 2 for 'What is the best laptop?'\",\n   \"url\": \"https://example.com/what-is-the-best-laptop/2\",\n   \"relevant\": true,\n   \"summary\": \"Mock summary of Mock result 2 for 'What is the best laptop?'.\"\n  }\n ],\n \"previous_actions\": [\n  {\n   \"step\": 1,\n   \"action\": \"clarify\",\n   \"confidence\": 0.8\n  },\n  {\n   \"step\": 2,\n   \"action\": \"search\",\n   \"confidence\": 0.8\n  },\n  {\n   \"step\": 3,\n   \"action\": \"answer\",\n   \"confidence\": 0.8\n  }\n ],\n \"information_gaps\": [],\n \"confidence\": 0.1,\n \"budget\": {\n  \"searches_used\": 1,\n  \"max_searches\": 4,\n  \"clarifications_used\": 1,\n  \"max_clarifications\": 2\n }\n}",
     "schema": {
      "type": "object",
      "properties": {
       "sentences": {
        "type": "array",
-       "maxItems": 8,
        "items": {
         "type": "object",
         "properties": {
@@ -1012,7 +1011,8 @@
       "fetched": true,
       "passages": null
      }
-    ]
+    ],
+    "unsummarized": []
    },
    {
     "type": "decision",
@@ -1247,7 +1247,7 @@
    },
    {
     "llm": "digest",
-    "system": "You read web pages for a research agent. For each NEW page, write a 2-4 sentence summary of what it says that bears on the user's question (state facts, figures and who claims them; note if the page is low-quality or contradicts another source) and mark whether it is relevant. Then list what is still unknown or unverified for answering the question as short information gaps (at most 4, each under 15 words), taking the earlier sources into account. Use an empty list if nothing is missing. Be concise and never repeat yourself.",
+    "system": "You read web pages for a research agent. For each NEW page, write a 2-4 sentence summary of what it says that bears on the user's question (state facts, figures and who claims them; note if the page is low-quality or contradicts another source) and mark whether it is relevant. Then list what is still unknown or unverified for answering the question as short information gaps (at most 4, each under 15 words), taking the earlier sources into account. Use an empty list if nothing is missing. Be concise and never repeat yourself. Return exactly one entry in sources for each NEW page, with that page's id.",
     "prompt": "AGENT STATE:\n{\n \"question\": \"What is the best laptop?\",\n \"clarifications\": [\n  {\n   \"question\": \"What do you mean by 'best' - which criteria matter most to you?\",\n   \"answer\": \"for travel\"\n  }\n ],\n \"search_history\": [\n  {\n   \"query\": \"What is the best laptop?\",\n   \"new_sources\": [\n    1,\n    2\n   ]\n  }\n ],\n \"sources\": [],\n \"previous_actions\": [\n  {\n   \"step\": 1,\n   \"action\": \"clarify\",\n   \"confidence\": 0.775\n  },\n  {\n   \"step\": 2,\n   \"action\": \"search\",\n   \"confidence\": 0.775\n  }\n ],\n \"information_gaps\": [],\n \"confidence\": 0.125,\n \"budget\": {\n  \"searches_used\": 0,\n  \"max_searches\": 4,\n  \"clarifications_used\": 1,\n  \"max_clarifications\": 2\n }\n}\n\nNEW PAGES:\n[1] Mock result 1 for 'What is the best laptop?'\nhttps://example.com/what-is-the-best-laptop/1\nMock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. Mock page text for https://example.com/what-is-the-best-laptop/1. \n\n[2] Mock result 2 for 'What is the best laptop?'\nhttps://example.com/what-is-the-best-laptop/2\nMock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. Mock page text for https://example.com/what-is-the-best-laptop/2. ",
     "schema": {
      "type": "object",
@@ -1379,14 +1379,13 @@
    },
    {
     "llm": "answer",
-    "system": "You write the final answer for a web research agent, as a list of sentences. Base factual claims on the listed sources: for each sentence, list in cites the ids of the sources that back it, using only ids that appear in sources, and do not write [id] marks in the text. Use each figure exactly as the source gives it; never convert units, calculate, or combine figures from different sources into one. If the sources conflict, say so. If they do not support an answer, say what is and is not known rather than guessing. If the question rests on a false premise or a common misconception, say so plainly. Answer directly first, then give the supporting detail a careful reader needs.",
+    "system": "You write the final answer for a web research agent, as a list of sentences. Base factual claims on the listed sources: for each sentence, list in cites the ids of the sources that back it, using only ids that appear in sources, and do not write [id] marks in the text. Use each figure exactly as the source gives it; never convert units, calculate, or combine figures from different sources into one. If the sources conflict, say so. If they do not support an answer, say what is and is not known rather than guessing. If the question rests on a false premise or a common misconception, say so plainly. Write between 1 and 8 sentences. Answer directly first, then give the supporting detail a careful reader needs.",
     "prompt": "{\n \"question\": \"What is the best laptop?\",\n \"clarifications\": [\n  {\n   \"question\": \"What do you mean by 'best' - which criteria matter most to you?\",\n   \"answer\": \"for travel\"\n  }\n ],\n \"search_history\": [\n  {\n   \"query\": \"What is the best laptop?\",\n   \"new_sources\": [\n    1,\n    2\n   ]\n  }\n ],\n \"sources\": [\n  {\n   \"id\": 1,\n   \"title\": \"Mock result 1 for 'What is the best laptop?'\",\n   \"url\": \"https://example.com/what-is-the-best-laptop/1\",\n   \"relevant\": true,\n   \"summary\": \"Mock summary of Mock result 1 for 'What is the best laptop?'.\"\n  },\n  {\n   \"id\": 2,\n   \"title\": \"Mock result 2 for 'What is the best laptop?'\",\n   \"url\": \"https://example.com/what-is-the-best-laptop/2\",\n   \"relevant\": true,\n   \"summary\": \"Mock summary of Mock result 2 for 'What is the best laptop?'.\"\n  }\n ],\n \"previous_actions\": [\n  {\n   \"step\": 1,\n   \"action\": \"clarify\",\n   \"confidence\": 0.775\n  },\n  {\n   \"step\": 2,\n   \"action\": \"search\",\n   \"confidence\": 0.775\n  },\n  {\n   \"step\": 3,\n   \"action\": \"answer\",\n   \"confidence\": 0.775\n  }\n ],\n \"information_gaps\": [],\n \"confidence\": 0.125,\n \"budget\": {\n  \"searches_used\": 1,\n  \"max_searches\": 4,\n  \"clarifications_used\": 1,\n  \"max_clarifications\": 2\n }\n}",
     "schema": {
      "type": "object",
      "properties": {
       "sentences": {
        "type": "array",
-       "maxItems": 8,
        "items": {
         "type": "object",
         "properties": {
@@ -1568,7 +1567,8 @@
       "fetched": true,
       "passages": null
      }
-    ]
+    ],
+    "unsummarized": []
    },
    {
     "type": "decision",

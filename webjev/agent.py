@@ -28,7 +28,7 @@ from .config import Config
 from .controllers import (Controller, JevController, JevToolController, LLMController, LLMToolController,
                           ToolController, kept_passage_ids)
 from .jev import Jev, JevBackend, MockJev
-from .llm import LLM, AnthropicLLM, MockLLM, OllamaLLM, OpenAILLM
+from .llm import LLM, AnthropicLLM, LLMError, MockLLM, OllamaLLM, OpenAILLM
 from . import checks, tools
 from .prompts import write_answer
 from .search import Search, make_search
@@ -174,7 +174,7 @@ class CoarseLoop(Agent):
                 m["pages_visited"] += found.pages_read
                 searches_since_draft += 1
                 emit("search", step=step, query=found.query, results=found.n_results, gaps=st.gaps,
-                     sources=found.new_sources)
+                     sources=found.new_sources, unsummarized=found.unsummarized)
 
             elif action == "clarify":
                 _clarify_step(parts, snap, st, m, emit, ask_user, step)
@@ -339,7 +339,12 @@ def _write_answer(parts: Parts, cfg: Config, view: dict, rejected: str | None = 
     """Write the answer from `view` as cited sentences, drop those that fail the code checks
     (checks.check_answer), and render the rest. Returns (answer text, why each sentence was dropped).
     The same in every cell."""
-    sentences = write_answer(parts.llm, view, cfg.answer_style, rejected=rejected)
+    try:
+        sentences = write_answer(parts.llm, view, cfg.answer_style, rejected=rejected)
+    except LLMError as exc:   # e.g. cut off twice: report it as the draft instead of ending the run
+        return NO_SUPPORT, [f"the writer failed: {exc}"]
+    if not sentences:
+        return NO_SUPPORT, ["the writer returned no sentences, even when asked again"]
     kept, dropped = checks.check_answer(sentences, view)
     return checks.render(kept) or NO_SUPPORT, dropped
 

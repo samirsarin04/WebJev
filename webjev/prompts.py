@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import json
 
-from .llm import LLM
+from .llm import LLM, json_checked
 
 
 def _ctx(snapshot: dict) -> str:
@@ -47,10 +47,17 @@ def digest(llm: LLM, snap: dict, pages: list[dict]) -> dict:
               "note if the page is low-quality or contradicts another source) and mark whether it is "
               "relevant. Then list what is still unknown or unverified for answering the question as short "
               "information gaps (at most 4, each under 15 words), taking the earlier sources into account. Use an "
-              "empty list if nothing is missing. Be concise and never repeat yourself.")
+              "empty list if nothing is missing. Be concise and never repeat yourself. Return exactly one "
+              "entry in sources for each NEW page, with that page's id.")
     blocks = "\n\n".join(f"[{p['id']}] {p['title']}\n{p['url']}\n{p['text']}" for p in pages)
     prompt = f"AGENT STATE:\n{_ctx(snap)}\n\nNEW PAGES:\n{blocks}"
-    return llm.json("digest", system, prompt, DIGEST_SCHEMA, meta={**snap, "pages": pages})
+    ids = [p["id"] for p in pages]
+
+    def check(out: dict) -> str | None:
+        missing = [i for i in ids if i not in {s.get("id") for s in out["sources"]}]
+        return f"sources must have one entry for each NEW page, ids {ids}; missing: {missing}." if missing else None
+
+    return json_checked(llm, "digest", system, prompt, DIGEST_SCHEMA, check, meta={**snap, "pages": pages})
 
 
 QUERIES_SCHEMA = {
@@ -67,9 +74,17 @@ def propose_queries(llm: LLM, view: dict, n: int) -> list[str]:
               "would find what the passages in sources leave open or uncertain for answering the question (or, "
               "if there are no sources, evidence that answers it). Do not repeat a query from search_history. "
               "Each query is one short line.")
-    out = llm.json("propose_queries", system, _ctx(view), QUERIES_SCHEMA, meta={**view, "n": n})
-    queries = [str(q).strip().splitlines()[0].strip().strip('"')[:300] for q in out["queries"] if str(q).strip()]
-    return queries[:n]
+
+    def clean(out: dict) -> list[str]:
+        queries = [str(q).strip().splitlines()[0].strip().strip('"')[:300] for q in out["queries"] if str(q).strip()]
+        return list(dict.fromkeys(queries))
+
+    def check(out: dict) -> str | None:
+        got = len(clean(out))
+        return f"queries must hold exactly {n} different queries; it held {got}." if got != n else None
+
+    out = json_checked(llm, "propose_queries", system, _ctx(view), QUERIES_SCHEMA, check, meta={**view, "n": n})
+    return clean(out)[:n]
 
 
 def write_clarification(llm: LLM, snap: dict) -> str:
@@ -85,7 +100,6 @@ ANSWER_SCHEMA = {
     "properties": {
         "sentences": {
             "type": "array",
-            "maxItems": MAX_ANSWER_SENTENCES,   # Ollama enforces it, so a small model can't loop (llm.py)
             "items": {
                 "type": "object",
                 "properties": {"text": {"type": "string"}, "cites": {"type": "array", "items": {"type": "integer"}}},
@@ -111,11 +125,17 @@ def write_answer(llm: LLM, snap: dict, style: str, rejected: str | None = None) 
         "source gives it; never convert units, calculate, or combine figures from different sources into one. "
         "If the sources conflict, say so. If they do not support an answer, say what is and is not known "
         "rather than guessing. If the question rests on a false premise or a common misconception, say so "
-        "plainly. " + length
+        f"plainly. Write between 1 and {MAX_ANSWER_SENTENCES} sentences. " + length
     )
     prompt = _ctx(snap)
     if rejected:
         prompt += f"\n\nAn earlier draft was rejected as not fully supported or not responsive:\n{rejected}"
-    out = llm.json("answer", system, prompt, ANSWER_SCHEMA, effort="medium", meta=snap)
+
+    def check(out: dict) -> str | None:
+        got = len(out["sentences"])
+        return (f"sentences must hold between 1 and {MAX_ANSWER_SENTENCES} sentences; it held {got}."
+                if not 1 <= got <= MAX_ANSWER_SENTENCES else None)
+
+    out = json_checked(llm, "answer", system, prompt, ANSWER_SCHEMA, check, effort="medium", meta=snap)
     return [{"text": str(s.get("text", "")), "cites": [c for c in s.get("cites") or [] if isinstance(c, int)]}
-            for s in out["sentences"]]
+            for s in out["sentences"][:MAX_ANSWER_SENTENCES]]

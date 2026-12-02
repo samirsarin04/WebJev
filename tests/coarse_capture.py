@@ -5,7 +5,8 @@ schema) and Jev request (state, questions), plus the run's events. The `CoarseGo
 same runs on the current code against two recordings:
 
   tests/golden/coarse_original.json  the original code (commit f80fb5b). The current coarse loop may differ
-                                     from it only in the answer call (cited sentences, shared with the tools loop).
+                                     from it only in the answer call (cited sentences, shared with the tools loop)
+                                     and one added rule in the digest prompt (one entry per page).
   tests/golden/coarse.json           the current baseline: the coarse loop must match it exactly.
 
 Re-record the baseline only for a deliberate change to the coarse loop, from the working tree:
