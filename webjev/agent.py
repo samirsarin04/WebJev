@@ -26,13 +26,13 @@ from typing import Callable
 
 from .config import Config
 from .controllers import (Controller, JevController, JevToolController, LLMController, LLMToolController,
-                          ToolController)
+                          ToolController, kept_passage_ids)
 from .jev import Jev, JevBackend, MockJev
 from .llm import LLM, AnthropicLLM, MockLLM, OllamaLLM, OpenAILLM
 from . import tools
 from .prompts import write_answer
 from .search import Search, make_search
-from .state import RunState
+from .state import Pick, RunState
 
 
 # --- what an agent runs on ---------------------------------------------------------
@@ -198,9 +198,11 @@ class ToolLoop(Agent):
     """loop="tools": search / read / clarify / answer. A search only lists results (R1, R2, ...); the decider
     then chooses when to read and which unread results to open.
 
-    The decider sees `st.tool_snapshot()` (with the unread results and page budget). The writer LLM gets
-    the same snapshot shape as in the coarse loop, so writer inputs and the draft review match across loops.
-    Budgets match too: the same searches, pages (`cfg.page_budget()`), clarifications, drafts and steps.
+    The decider makes every decision inside the actions too (PREMISE.md): which results to read, which
+    passages of a page to keep, which kept passages each writer sees, and which candidate query to run.
+    The decider sees `st.tool_snapshot()` (with the unread results and page budget); each writer sees only
+    `st.writer_view()` of the passages the decider chose for it. Budgets match the coarse loop's: the same
+    searches, pages (`cfg.page_budget()`), clarifications, drafts and steps.
     """
     loop = "tools"
 
@@ -224,7 +226,9 @@ class ToolLoop(Agent):
                  details=decision.details, decider=decision.decider, latency_s=round(decision.latency_s, 3))
 
             if action == "search":
-                q = tools.run_query(parts.llm, parts.search, st, cfg, wsnap)
+                view, context = self._writer_context(controller, st, m, "query")
+                q = tools.run_chosen_query(parts.llm, controller.choose_query, parts.search, st, cfg, view, wsnap)
+                m["decision_time_s"] += q.choice.latency_s
                 new = st.add_results(q.new_results)
                 st.searches.append({"query": q.query, "new_results": [r["id"] for r in new]})
                 m["searches"] += 1
@@ -232,7 +236,8 @@ class ToolLoop(Agent):
                 if not new:
                     st.gaps.append(f"The search '{q.query}' returned no new results.")
                 emit("search", step=step, query=q.query, results=len(q.results), gaps=st.gaps, sources=[],
-                     new_results=new)
+                     new_results=new, candidates=q.candidates, query_why=q.choice.rationale,
+                     context=context.ids, context_why=context.rationale)
 
             elif action == "read":
                 k = min(cfg.pages_per_search, cfg.page_budget() - len(st.sources))
@@ -244,21 +249,27 @@ class ToolLoop(Agent):
                     ids = [r["id"] for r in st.results[:k]]
                     pick_override = "The decider picked no unread result, so the agent reads the first ones."
                 st.results = [r for r in st.results if r["id"] not in ids]
-                read = tools.read_pages(parts.llm, parts.search, st, cfg, wsnap, [unread[i] for i in ids])
+                read = tools.read_passages(controller.select_passages, parts.search, st, cfg, wsnap,
+                                           [unread[i] for i in ids])
                 m["reads"] += 1
                 m["pages_visited"] += read.pages_read
+                m["decision_time_s"] += read.selection.latency_s
                 gathered_since_draft += 1
                 emit("read", step=step, picked=ids, why=pick.rationale, override=pick_override,
                      details=pick.details, latency_s=round(pick.latency_s, 3),
-                     sources=[vars(s) for s in read.sources], gaps=st.gaps)
+                     sources=[vars(s) for s in read.sources], gaps=st.gaps, kept=read.selection.ids,
+                     kept_why=read.selection.rationale, kept_details=read.selection.details)
 
             elif action == "clarify":
-                _clarify_step(parts, wsnap, st, m, emit, ask_user, step)
+                view, context = self._writer_context(controller, st, m, "clarify")
+                _clarify_step(parts, view, st, m, emit, ask_user, step, context=context)
 
             else:
+                view, context = self._writer_context(controller, st, m, "answer")
                 can_gather = len(st.searches) < cfg.max_searches or _can_read(st, cfg)
                 draft, accepted = _draft_step(parts, controller, cfg, wsnap, st, m, emit, step, draft, rejected,
-                                              gathered_since_draft=gathered_since_draft > 0, can_gather=can_gather)
+                                              gathered_since_draft=gathered_since_draft > 0, can_gather=can_gather,
+                                              view=view, context=context)
                 gathered_since_draft = 0
                 if not accepted:
                     rejected = True
@@ -266,8 +277,20 @@ class ToolLoop(Agent):
                 final = draft
                 break
         if final is None:
-            final = draft or write_answer(parts.llm, st.snapshot(cfg), cfg.answer_style)
+            final = draft or write_answer(parts.llm, self._writer_context(controller, st, m, "answer")[0],
+                                          cfg.answer_style)
         return final
+
+    def _writer_context(self, controller: ToolController, st: RunState, m: dict, purpose: str) -> tuple[dict, Pick]:
+        """The decider picks which kept passages a writer sees ("query", "clarify" or "answer").
+        Returns the writer's view and the decider's choice. With no passages kept yet there is nothing to choose."""
+        snap = st.snapshot(self.cfg)
+        if not kept_passage_ids(snap):
+            return st.writer_view([], with_history=purpose == "query"), Pick(
+                ids=[], rationale="No passages are kept yet, so the writer sees only the question and clarifications.")
+        context = controller.select_context(snap, purpose, self.cfg.writer_passages)
+        m["decision_time_s"] += context.latency_s
+        return st.writer_view(context.ids, with_history=purpose == "query"), context
 
 
 # --- the two axes ------------------------------------------------------------------
@@ -279,7 +302,7 @@ CONTROLLERS: dict[tuple[str, str], Callable[[Parts, Config], Controller]] = {
                                                         cfg.review_threshold),
     ("tools", "llm"): lambda parts, cfg: LLMToolController(parts.llm),
     ("tools", "jev"): lambda parts, cfg: JevToolController(parts.jev, cfg.min_answer_confidence,
-                                                           cfg.review_threshold),
+                                                           cfg.review_threshold, cfg.passage_threshold),
 }
 
 
@@ -296,11 +319,13 @@ def run(question: str, decider: str = "jev", loop: str = "coarse", cfg: Config |
 
 # --- shared by the agents ----------------------------------------------------------
 def _clarify_step(parts: Parts, snap: dict, st: RunState, m: dict, emit: Callable[..., None],
-                  ask_user: Callable[[str], str], step: int) -> None:
-    """The clarify action, identical in every loop: write a question, ask the user, record the reply."""
+                  ask_user: Callable[[str], str], step: int, context: Pick | None = None) -> None:
+    """The clarify action: write a question from `snap`, ask the user, record the reply. The tools loop
+    passes the writer view the decider chose (`context` records that choice); the coarse loop the full state."""
     def asked(question: str):
         m["clarification_requests"] += 1
-        emit("clarify_request", step=step, question=question)
+        emit("clarify_request", step=step, question=question,
+             **({"context": context.ids, "context_why": context.rationale} if context else {}))
 
     got = tools.clarify(parts.llm, snap, ask_user, on_question=asked)
     m["user_wait_s"] += got.waited_s
@@ -310,21 +335,28 @@ def _clarify_step(parts: Parts, snap: dict, st: RunState, m: dict, emit: Callabl
 
 def _draft_step(parts: Parts, controller: Controller, cfg: Config, snap: dict, st: RunState, m: dict,
                 emit: Callable[..., None], step: int, prev_draft: str | None, rejected: bool,
-                gathered_since_draft: bool, can_gather: bool) -> tuple[str, bool]:
-    """The answer action, identical in every loop: write a draft and, if it can still be improved, review it.
+                gathered_since_draft: bool, can_gather: bool, view: dict | None = None,
+                context: Pick | None = None) -> tuple[str, bool]:
+    """The answer action: write a draft and, if it can still be improved, review it.
+
+    The coarse loop writes from `snap` and reviews against the full state. The tools loop passes `view`,
+    the passages the decider chose (`context` records that choice): the draft is written from it and
+    reviewed against it, so a sentence is never rejected for evidence the writer was not given.
 
     Returns (draft, accepted). A draft is reviewed only while another attempt is allowed and the loop can
     still gather evidence (`can_gather`); otherwise it is final. A rejected draft adds a gap.
     """
-    draft = write_answer(parts.llm, snap, cfg.answer_style, rejected=prev_draft if rejected else None)
+    draft = write_answer(parts.llm, view if view is not None else snap, cfg.answer_style,
+                         rejected=prev_draft if rejected else None)
     m["answer_attempts"] += 1
     if gathered_since_draft:
         m["search_answer_cycles"] += 1
-    emit("draft", step=step, attempt=m["answer_attempts"], answer=draft)
+    emit("draft", step=step, attempt=m["answer_attempts"], answer=draft,
+         **({"context": context.ids, "context_why": context.rationale} if context else {}))
     can_retry = m["answer_attempts"] < cfg.max_answer_attempts and step < cfg.max_steps and can_gather
     if not can_retry:
         return draft, True
-    review = controller.review(st.snapshot(cfg), draft)
+    review = controller.review(view if view is not None else st.snapshot(cfg), draft)
     m["decision_time_s"] += review.latency_s
     emit("review", step=step, accept=review.accept, why=review.rationale,
          details=review.details, latency_s=round(review.latency_s, 3))

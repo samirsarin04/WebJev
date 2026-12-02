@@ -59,6 +59,17 @@ def normalized_score(answer: dict) -> float:
     return min(1.0, max(0.0, (answer["score"] - keys[0]) / (keys[-1] - keys[0])))
 
 
+def p_at_least(answer: dict, level: int) -> float:
+    """P(score >= the level at index `level` of the criteria), regardless of 0- or 1-indexed levels.
+    Falls back to the expected score when the answer has no probabilities."""
+    probs = answer.get("probabilities") or {}
+    if not probs:
+        keys = sorted(int(k) for k in (answer.get("legend") or {}))
+        return float(bool(keys) and answer["score"] >= keys[0] + level)
+    keys = sorted(int(k) for k in probs)
+    return sum(float(probs[str(k)]) for k in keys[level:])
+
+
 def _wire_answers(questions: dict, raw: dict) -> dict:
     """Turn raw per-option weights into Jev's answer format (used by MockJev)."""
     answers = {}
@@ -143,7 +154,7 @@ class MockJev(JevBackend):
             if q["type"] == "choice":
                 raw[qid] = {k: (0.85 if k == action else 0.15 / max(1, len(q["criteria"]) - 1)) for k in q["criteria"]}
             elif q["type"] == "score":
-                top = len(q["criteria"]) - 2 if action == "answer" else 0
+                top = len(q["criteria"]) - 2 if action == "answer" or qid.startswith(("passage_", "context_")) else 0
                 raw[qid] = {str(i): (0.8 if i == top else 0.2 / (len(q["criteria"]) - 1))
                             for i in range(len(q["criteria"]))}
             else:

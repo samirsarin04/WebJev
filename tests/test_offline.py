@@ -14,9 +14,9 @@ from webjev import jev as J
 from webjev import tools
 from webjev.agent import CONTROLLERS, DECIDERS, LOOPS, Agent, CoarseLoop, ToolLoop, _guard_tools, make_jev, run
 from webjev.config import Config
-from webjev.controllers import (DECIDE_QUESTIONS, Controller, JevController, JevToolController, LLMController,
-                                LLMToolController, tool_actions)
-from webjev.llm import MockLLM
+from webjev.controllers import (CONTEXT_CRITERIA, DECIDE_QUESTIONS, Controller, JevController, JevToolController,
+                                LLMController, LLMToolController, ToolController, tool_actions)
+from webjev.llm import MockLLM, OllamaLLM, without_length_limits
 from webjev.search import MockSearch
 from webjev.state import Pick, RunState, Source
 
@@ -167,6 +167,114 @@ class Tools(unittest.TestCase):
                          [{"query": out.query, "new_sources": [s["id"] for s in out.new_sources]}])
 
 
+class LongPages(MockSearch):
+    @staticmethod
+    def passage(i):
+        return f"Passage {i} states a fact about the topic in plenty of words. " * 11   # ~650 chars: one passage each
+
+    def fetch(self, url, max_chars):
+        return " ".join(self.passage(i).strip() for i in range(1, 4))
+
+
+def keep_none(state, pages):
+    return Pick(ids=[], rationale="none")
+
+
+class ToolLoopTools(unittest.TestCase):
+    """The tools loop's tools: read_passages and run_chosen_query."""
+
+    def setUp(self):
+        self.cfg, self.llm, self.st = cfg(), MockLLM(), RunState(question="Do vaccines cause autism?")
+
+    def snap(self):
+        return copy.deepcopy(self.st.snapshot(self.cfg))
+
+    def test_read_passages_falls_back_to_snippet(self):
+        read = tools.read_passages(LLMToolController(self.llm).select_passages, UnreadablePages(), self.st,
+                                   self.cfg, self.snap(), MockSearch().search("q", 2))
+        self.assertEqual((read.pages_read, [s.fetched for s in read.sources]), (0, [False, False]))
+        self.assertTrue(all(s.passages[0]["text"].startswith("Mock snippet") for s in read.sources))
+
+    def test_selector_sees_earlier_sources_and_the_new_pages(self):
+        states = []
+
+        def select(state, pages):
+            states.append(state)
+            return Pick(ids=[pages[0]["passages"][1]["id"], pages[0]["passages"][2]["id"]], rationale="r")
+
+        tools.read_passages(keep_none, MockSearch(), self.st, self.cfg, self.snap(), MockSearch().search("q", 2))
+        read = tools.read_passages(select, LongPages(), self.st, self.cfg, self.snap(), MockSearch().search("q", 4)[2:])
+        self.assertEqual([s["id"] for s in states[0]["sources"]], [1, 2])            # before this read
+        self.assertEqual([p["id"] for p in states[0]["new_pages"]], [3, 4])
+        self.assertEqual([p["id"] for p in read.sources[0].passages], ["3.2", "3.3"])  # any number kept
+        self.assertEqual(read.sources[0].passages[0]["text"], LongPages.passage(2).strip())
+        self.assertEqual((read.sources[1].passages, read.sources[1].relevant), ([], False))
+
+    def test_pages_with_no_text_skip_the_selector(self):
+        def select(state, pages):
+            raise AssertionError("the decider must not be asked to choose from nothing")
+
+        results = [{"title": "t", "url": "https://x/1", "snippet": ""}]
+        read = tools.read_passages(select, UnreadablePages(), self.st, self.cfg, self.snap(), results)
+        self.assertEqual(([s.relevant for s in read.sources], read.selection.ids), ([False], []))
+
+    def test_chosen_query_drops_repeats_and_uses_the_deciders_choice(self):
+        self.st.searches = [{"query": "Do vaccines cause autism?", "new_results": []}]   # the mock's first proposal
+        seen = []
+
+        def choose(state, candidates):
+            seen.append(candidates)
+            return Pick(ids=["Q2"], rationale="r")
+
+        view = self.st.writer_view([], with_history=True)
+        q = tools.run_chosen_query(self.llm, choose, MockSearch(), self.st, self.cfg, view, self.snap())
+        self.assertNotIn("Do vaccines cause autism?", [c["query"] for c in seen[0]])
+        self.assertEqual(q.query, seen[0][1]["query"])
+        self.assertEqual(len(self.st.searches), 1)                 # run_chosen_query records nothing
+
+    def test_chosen_query_falls_back_when_every_proposal_repeats(self):
+        class Repeating(MockLLM):
+            def json(self, task, system, prompt, schema, effort="low", meta=None):
+                return {"queries": ["old query", " Old  Query "]}
+
+        self.st.searches = [{"query": "old query", "new_results": []}]
+        q = tools.run_chosen_query(Repeating(), keep_none, MockSearch(), self.st, self.cfg,
+                                   self.st.writer_view([], with_history=True), self.snap())
+        self.assertEqual((q.query, q.candidates), (self.st.question, []))
+        self.assertIn("repeated an earlier search", q.choice.rationale)
+
+    def test_chosen_query_runs_the_first_when_the_decider_picks_nothing(self):
+        q = tools.run_chosen_query(self.llm, keep_none, MockSearch(), self.st, self.cfg,
+                                   self.st.writer_view([], with_history=True), self.snap())
+        self.assertEqual((q.choice.ids, q.query), (["Q1"], q.candidates[0]["query"]))
+
+    def test_writer_view_holds_only_the_chosen_passages(self):
+        self.st.searches = [{"query": "q", "new_results": []}]
+        self.st.sources = [Source(id=1, title="a", url="u1", passages=[{"id": "1.1", "text": "x"}, {"id": "1.2", "text": "y"}]),
+                           Source(id=2, title="b", url="u2", passages=[{"id": "2.1", "text": "z"}])]
+        view = self.st.writer_view(["1.2"])
+        self.assertEqual([(s["id"], s["passages"]) for s in view["sources"]], [(1, [{"id": "1.2", "text": "y"}])])
+        self.assertNotIn("search_history", view)
+        self.assertEqual(self.st.writer_view([], with_history=True)["search_history"], self.st.searches)
+
+
+class Passages(unittest.TestCase):
+    def test_chunks_end_on_sentences_and_stay_near_the_target(self):
+        text = " ".join(f"Sentence {i} has a handful of words in it." for i in range(40))
+        chunks = tools.chunk_text(text, 200)
+        self.assertEqual(" ".join(chunks), text)                   # nothing lost or reordered
+        self.assertTrue(all(len(c) <= 200 and c.endswith(".") for c in chunks))
+
+    def test_a_long_run_without_periods_is_cut_at_words(self):
+        chunks = tools.chunk_text("word " * 100, 120)
+        self.assertTrue(all(len(c) <= 120 for c in chunks))
+        self.assertEqual(" ".join(chunks).split(), ["word"] * 100)
+
+    def test_p_at_least_handles_either_indexing(self):
+        self.assertAlmostEqual(J.p_at_least({"probabilities": {"0": 0.5, "1": 0.1, "2": 0.3, "3": 0.1}}, 2), 0.4)
+        self.assertAlmostEqual(J.p_at_least({"probabilities": {"1": 0.5, "2": 0.1, "3": 0.3, "4": 0.1}}, 2), 0.4)
+
+
 class FixedJev(J.JevBackend):
     def __init__(self, answers):
         super().__init__()
@@ -203,11 +311,53 @@ class ToolLoopRuns(unittest.TestCase):
             read = next(e for e in rec["events"] if e["type"] == "read")
             self.assertEqual(read["picked"], ["R1", "R2"])
             self.assertEqual([s["id"] for s in read["sources"]], [1, 2])
+            self.assertTrue(read["kept"])
+            search = next(e for e in rec["events"] if e["type"] == "search")
+            self.assertEqual(len(search["candidates"]), cfg().query_candidates)
+            self.assertEqual(search["context"], [])                     # nothing kept before the first search
+            draft = next(e for e in rec["events"] if e["type"] == "draft")
+            self.assertTrue(draft["context"])                           # the answer writer's chosen passages
 
     def test_clarification_then_research(self):
-        rec = run("What is the best laptop?", decider="jev", loop="tools", cfg=cfg(), ask_user=lambda q: "for travel")
-        self.assertEqual(decisions(rec), ["clarify", "search", "read", "answer"])
-        self.assertEqual(rec["clarifications"][0]["answer"], "for travel")
+        for decider in DECIDERS:
+            rec = run("What is the best laptop?", decider=decider, loop="tools", cfg=cfg(),
+                      ask_user=lambda q: "for travel")
+            self.assertEqual(decisions(rec), ["clarify", "search", "read", "answer"])
+            self.assertEqual(rec["clarifications"][0]["answer"], "for travel")
+            asked = next(e for e in rec["events"] if e["type"] == "clarify_request")
+            self.assertEqual(asked["context"], [])                      # nothing kept yet
+            self.assertIn("No passages are kept yet", asked["context_why"])
+
+    def test_writers_and_review_see_only_the_chosen_passages(self):
+        prompts, reviewed = {}, []
+
+        class OneContext(LLMToolController):
+            def select_context(self, snapshot, purpose, limit):
+                return Pick(ids=["1.1"], rationale=f"{purpose} context")
+
+            def review(self, snapshot, draft):
+                reviewed.append(snapshot)
+                return super().review(snapshot, draft)
+
+        class RecordingLLM(MockLLM):
+            def text(self, task, system, prompt, effort="low", meta=None):
+                prompts.setdefault(task, []).append(json.loads(prompt))
+                return super().text(task, system, prompt, effort, meta)
+
+            def json(self, task, system, prompt, schema, effort="low", meta=None):
+                if task == "propose_queries":
+                    prompts.setdefault(task, []).append(json.loads(prompt))
+                return super().json(task, system, prompt, schema, effort, meta)
+
+        with mock.patch.dict(CONTROLLERS, {("tools", "llm"): lambda parts, c: OneContext(parts.llm)}), \
+                mock.patch("webjev.agent.make_llm", lambda c: RecordingLLM()):
+            rec = run("Do vaccines cause autism?", decider="llm", loop="tools", cfg=cfg(max_answer_attempts=3))
+        answer = prompts["answer"][0]
+        self.assertEqual([[p["id"] for p in s["passages"]] for s in answer["sources"]], [["1.1"]])
+        self.assertEqual(set(answer), {"question", "clarifications", "sources"})
+        self.assertEqual(reviewed, [answer])                            # reviewed against what the writer saw
+        self.assertIn("search_history", prompts["propose_queries"][0])
+        self.assertIsNone(rec["error"])
 
     def test_run_stays_within_the_step_limit(self):
         rec = run("Do vaccines cause autism?", decider="llm", loop="tools", cfg=cfg(max_steps=2))
@@ -245,7 +395,8 @@ class ToolLoopRuns(unittest.TestCase):
         with mock.patch("webjev.agent.make_llm", lambda c: RecordingLLM()):
             run("Do vaccines cause autism?", decider="llm", loop="tools", cfg=cfg())
         self.assertEqual({t for t, unread in seen if unread}, {"decide", "pick"})   # the decider's calls only
-        self.assertTrue({"query", "digest", "answer"} <= {t for t, unread in seen if not unread})
+        self.assertTrue({"propose_queries", "answer", "select", "context", "choose_query"}
+                        <= {t for t, unread in seen if not unread})
 
 
 class ToolLoopGuards(unittest.TestCase):
@@ -305,13 +456,85 @@ class ToolControllers(unittest.TestCase):
 
         self.assertEqual(LLMToolController(Picky()).pick(self.snapshot(), k=2).ids, ["R3", "R1"])
 
+    def test_only_tool_controllers_make_deep_decisions(self):
+        deep = {"pick", "select_passages", "select_context", "choose_query"}
+        self.assertFalse(deep & set(dir(Controller)) | deep & set(dir(LLMController)) | deep & set(dir(JevController)))
+        self.assertTrue(deep <= set(ToolController.__abstractmethods__))
+
     def test_tool_controllers_share_the_coarse_review_and_evidence_questions(self):
         self.assertIs(LLMToolController.review, LLMController.review)
         self.assertIs(JevToolController.review, JevController.review)
+        self.assertIn("summaries", JevController.review_questions["supported"]["instructions"])
+        self.assertIn("passages", JevToolController.review_questions["supported"]["instructions"])
         qs = JevToolController(FixedJev({}))._decide_questions(self.snapshot())
         self.assertIs(qs["evidence"], DECIDE_QUESTIONS["evidence"])
         self.assertIs(qs["ambiguous"], DECIDE_QUESTIONS["ambiguous"])
         self.assertEqual(set(qs["next_action"]["criteria"]), {"search", "read", "clarify", "answer"})
+
+    def pages(self):
+        return [{"id": 1, "passages": [{"id": f"1.{i}", "text": "t"} for i in range(1, 5)]},
+                {"id": 2, "passages": [{"id": "2.1", "text": "t"}]}]
+
+    def kept(self):
+        return {"question": "q", "clarifications": [], "sources": [
+            {"id": 1, "passages": [{"id": "1.1", "text": "a"}, {"id": "1.2", "text": "b"}]},
+            {"id": 2, "passages": [{"id": "2.1", "text": "c"}]}]}
+
+    def test_jev_keeps_every_useful_passage(self):
+        def level(p):   # probabilities over the four PASSAGE_LEVELS; P(level >= 2) = p
+            return {"score": 0, "probabilities": {"0": 1 - p, "1": 0.0, "2": p / 2, "3": p / 2}}
+
+        useful = {"1.1": 0.6, "1.2": 0.9, "1.3": 0.2, "1.4": 0.8, "2.1": 0.7}
+        answers = {"passage_" + i.replace(".", "_"): level(p) for i, p in useful.items()}
+        pick = JevToolController(FixedJev(answers), passage_threshold=0.5).select_passages({}, self.pages())
+        self.assertEqual(pick.ids, ["1.2", "1.4", "2.1", "1.1"])    # all above the threshold, best first
+        none = {k: level(0.1) for k in answers}
+        self.assertEqual(JevToolController(FixedJev(none)).select_passages({}, self.pages()).ids, [])
+
+    def test_llm_passage_selection_keeps_known_ids_without_a_cap(self):
+        class Choosy(MockLLM):
+            def json(self, task, system, prompt, schema, effort="low", meta=None):
+                return {"passage_ids": ["9.9", "1.3", "1.3", "1.1", "1.2", "2.1"], "rationale": "r"}
+
+        self.assertEqual(LLMToolController(Choosy()).select_passages({}, self.pages()).ids, ["1.3", "1.1", "1.2", "2.1"])
+
+    def test_jev_context_ranks_kept_passages_up_to_the_limit(self):
+        legend = {str(i): "" for i in range(4)}
+        answers = {"context_1_1": {"score": 1, "legend": legend}, "context_1_2": {"score": 3, "legend": legend},
+                   "context_2_1": {"score": 2, "legend": legend}}
+        asked = []
+
+        class Recording(FixedJev):
+            def ask(self, state, questions):
+                asked.append(questions)
+                return super().ask(state, questions)
+
+        pick = JevToolController(Recording(answers)).select_context(self.kept(), "query", limit=2)
+        self.assertEqual(pick.ids, ["1.2", "2.1"])
+        self.assertIn(CONTEXT_CRITERIA["query"], asked[0]["context_1_1"]["instructions"])
+
+    def test_llm_context_respects_the_limit_and_purpose(self):
+        systems = []
+
+        class Choosy(MockLLM):
+            def json(self, task, system, prompt, schema, effort="low", meta=None):
+                systems.append(system)
+                return {"passage_ids": ["2.1", "1.1", "1.2"], "rationale": "r"}
+
+        pick = LLMToolController(Choosy()).select_context(self.kept(), "clarify", limit=2)
+        self.assertEqual(pick.ids, ["2.1", "1.1"])
+        self.assertIn(CONTEXT_CRITERIA["clarify"], systems[0])
+
+    def test_both_deciders_choose_one_candidate_query(self):
+        candidates = [{"id": "Q1", "query": "a"}, {"id": "Q2", "query": "b"}]
+        answers = {"query": {"choice": "Q2", "confidence": 0.6, "probabilities": {"Q1": 0.2, "Q2": 0.8}}}
+        self.assertEqual(JevToolController(FixedJev(answers)).choose_query({}, candidates).ids, ["Q2"])
+
+        class Choosy(MockLLM):
+            def json(self, task, system, prompt, schema, effort="low", meta=None):
+                return {"query_ids": ["Q9", "Q2", "Q1"], "rationale": "r"}
+
+        self.assertEqual(LLMToolController(Choosy()).choose_query({}, candidates).ids, ["Q2"])
 
     def test_jev_low_confidence_answer_reads_when_it_can(self):
         answers = {
@@ -350,6 +573,42 @@ class JevLayer(unittest.TestCase):
     def test_wire_format_of_questions(self):
         self.assertEqual({q["type"] for q in DECIDE_QUESTIONS.values()}, {"choice", "score", "noul"})
         self.assertEqual(set(DECIDE_QUESTIONS["next_action"]["criteria"]), {"search", "clarify", "answer"})
+
+
+class SchemaLimits(unittest.TestCase):
+    def test_llm_choices_are_capped_and_api_providers_get_no_max_items(self):
+        schemas = []
+
+        class Recording(MockLLM):
+            def json(self, task, system, prompt, schema, effort="low", meta=None):
+                schemas.append(schema)
+                return super().json(task, system, prompt, schema, effort, meta)
+
+        snap = {"question": "q", "sources": [{"id": 1, "passages": [{"id": f"1.{i}", "text": "t"} for i in range(9)]}]}
+        LLMToolController(Recording()).select_context(snap, "answer", limit=6)
+        self.assertEqual(schemas[0]["properties"]["passage_ids"]["maxItems"], 6)
+        self.assertNotIn("maxItems", json.dumps(without_length_limits(schemas[0])))
+
+
+class OllamaPromptSize(unittest.TestCase):
+    def test_warns_before_sending_a_prompt_that_will_not_fit(self):
+        llm = OllamaLLM("m")
+        limit_chars = int((llm.options["num_ctx"] - llm.options["num_predict"]) * llm.CHARS_PER_TOKEN)
+        with mock.patch("sys.stderr") as err:
+            llm._warn_if_prompt_too_long("x" * (limit_chars - 10))
+            self.assertFalse(err.write.called)
+            llm._warn_if_prompt_too_long("x" * limit_chars)
+            self.assertTrue(err.write.called)
+
+
+class CoarseGolden(unittest.TestCase):
+    """The coarse loop must make exactly the LLM and Jev calls the original code made (coarse_capture.py)."""
+
+    def test_coarse_loop_matches_the_original(self):
+        import coarse_capture
+        golden = json.loads((Path(__file__).parent / "golden" / "coarse.json").read_text(encoding="utf-8"))
+        diffs = coarse_capture.contains(golden, coarse_capture.capture())
+        self.assertEqual(diffs, [], "the coarse loop changed:\n" + "\n".join(diffs[:10]))
 
 
 if __name__ == "__main__":

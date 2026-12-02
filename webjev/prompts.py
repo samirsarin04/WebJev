@@ -53,6 +53,25 @@ def digest(llm: LLM, snap: dict, pages: list[dict]) -> dict:
     return llm.json("digest", system, prompt, DIGEST_SCHEMA, meta={**snap, "pages": pages})
 
 
+QUERIES_SCHEMA = {
+    "type": "object",
+    "properties": {"queries": {"type": "array", "items": {"type": "string"}}},
+    "required": ["queries"],
+    "additionalProperties": False,
+}
+
+
+def propose_queries(llm: LLM, view: dict, n: int) -> list[str]:
+    """Tools loop: `n` candidate search queries, written from the passages the decider chose (the gap)."""
+    system = (f"You write web search queries for a research agent. Propose {n} different search queries that "
+              "would find what the passages in sources leave open or uncertain for answering the question (or, "
+              "if there are no sources, evidence that answers it). Do not repeat a query from search_history. "
+              "Each query is one short line.")
+    out = llm.json("propose_queries", system, _ctx(view), QUERIES_SCHEMA, meta={**view, "n": n})
+    queries = [str(q).strip().splitlines()[0].strip().strip('"')[:300] for q in out["queries"] if str(q).strip()]
+    return queries[:n]
+
+
 def write_clarification(llm: LLM, snap: dict) -> str:
     system = ("You write clarifying questions for a research agent. The agent has decided it cannot answer "
               "well without asking the user. Write one short, specific question that resolves the most "

@@ -1,16 +1,28 @@
 """LLM backends. The agent only needs two primitives: free text and schema-constrained JSON.
 
-`task` names the job (query, digest, clarify, answer, decide, pick, review, judge) so the mock can
+`task` names the job (query, digest, clarify, answer, decide, review, judge, and in the tools loop
+propose_queries, choose_query, pick, select, context) so the mock can
 answer without a network; `meta` carries the structured inputs for the mock and is ignored otherwise.
 """
 from __future__ import annotations
 
 import json
 import os
+import sys
 
 import requests
 
 from .config import FALLBACK_MODELS
+
+
+def without_length_limits(schema: dict) -> dict:
+    """`schema` without `maxItems`. Ollama enforces it during decoding, which keeps a small model from looping
+    inside a JSON list; the API providers' strict schema modes may reject it, so they get the schema without."""
+    if isinstance(schema, dict):
+        return {k: without_length_limits(v) for k, v in schema.items() if k != "maxItems"}
+    if isinstance(schema, list):
+        return [without_length_limits(v) for v in schema]
+    return schema
 
 
 class LLMError(RuntimeError):
@@ -56,7 +68,7 @@ class AnthropicLLM(LLM):
         anthropic = self._anthropic
         output_config: dict = {"effort": effort}
         if schema is not None:
-            output_config["format"] = {"type": "json_schema", "schema": schema}
+            output_config["format"] = {"type": "json_schema", "schema": without_length_limits(schema)}
         kwargs = dict(
             model=self.model,
             max_tokens=16000,
@@ -126,7 +138,8 @@ class OpenAILLM(LLM):
                                                   {"role": "user", "content": prompt}])
         if schema is not None:
             kwargs["response_format"] = {"type": "json_schema",
-                                         "json_schema": {"name": task, "schema": schema, "strict": True}}
+                                         "json_schema": {"name": task, "schema": without_length_limits(schema),
+                                                         "strict": True}}
         try:
             resp = self.client.chat.completions.create(**kwargs)
         except openai.AuthenticationError as exc:
@@ -191,6 +204,7 @@ class OllamaLLM(LLM):
         }
         if schema is not None:
             payload["format"] = schema   # constrained decoding: the reply always matches the schema
+        self._warn_if_prompt_too_long(system + prompt + (json.dumps(schema) if schema else ""))
         try:
             resp = requests.post(self.url, json=payload, timeout=self.timeout)
         except requests.RequestException as exc:
@@ -208,6 +222,18 @@ class OllamaLLM(LLM):
         if data.get("done_reason") == "length":
             raise LLMCutOff("The model's reply was cut off at its output limit (WEBJEV_OLLAMA_MAX_TOKENS).")
         return (data.get("message", {}).get("content") or "").strip()
+
+    CHARS_PER_TOKEN = 3.0   # conservative for English and JSON, so the estimate errs high
+
+    def _warn_if_prompt_too_long(self, text: str) -> None:
+        """Ollama does not fail on a prompt longer than its context window: it silently drops part of the
+        prompt and reports only the tokens it kept. So estimate the size before sending, and warn."""
+        estimate = int(len(text) / self.CHARS_PER_TOKEN)
+        limit = self.options["num_ctx"] - self.options["num_predict"]
+        if estimate >= limit:
+            print(f"WARNING: an Ollama prompt is about {estimate} tokens, over the {limit} that fit next to the "
+                  f"reply in num_ctx={self.options['num_ctx']}; Ollama will drop part of it. "
+                  "Raise WEBJEV_OLLAMA_NUM_CTX.", file=sys.stderr)
 
     def text(self, task, system, prompt, effort="low", meta=None):
         return self._call(system, prompt, None)
@@ -268,6 +294,19 @@ class MockLLM(LLM):
                 ],
                 "information_gaps": [],
             }
+        if task == "select":   # keep the first passage of each page
+            return {"passage_ids": [page["passages"][0]["id"] for page in meta.get("new_pages", [])
+                                    if page["passages"]],
+                    "rationale": "Mock policy keeps the first passage of each page."}
+        if task == "propose_queries":
+            question, n = meta.get("question", "the question"), len(meta.get("search_history", []))
+            return {"queries": [question if n + i == 0 else f"{question} evidence {n + i + 1}"
+                                for i in range(meta["n"])]}
+        if task == "choose_query":
+            return {"query_ids": [c["id"] for c in meta["candidate_queries"]][:1], "rationale": "Mock picks the first."}
+        if task == "context":   # the first `limit` kept passages
+            ids = [p["id"] for s in meta.get("sources", []) for p in (s.get("passages") or [])]
+            return {"passage_ids": ids[:meta["limit"]], "rationale": "Mock policy shows the first passages."}
         if task == "decide":
             action = mock_policy(meta)
             return {"action": action, "rationale": f"Mock policy chose {action}.",

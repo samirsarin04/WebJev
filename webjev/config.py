@@ -56,12 +56,16 @@ class Config:
     max_answer_attempts: int = 2       # drafts; a rejected draft sends the agent back to search
     results_per_search: int = 5
     pages_per_search: int = 2          # pages opened per search (coarse loop) or per read action (tools loop)
-    max_page_chars: int = 8000         # page text passed to the LLM is cut to this length
+    max_page_chars: int = 8000         # page text passed to the LLM (coarse) or split into passages (tools) is cut to this length
+    passage_chars: int = 700           # tools loop: target passage length; passages end on sentence boundaries
+    query_candidates: int = 3          # tools loop: candidate queries the LLM proposes for the decider to pick from
+    writer_passages: int = 6           # tools loop: at most this many kept passages shown to each writer
     require_search: bool = True        # no answer before at least one search (answers must be cited)
 
     # --- Jev decision thresholds ---------------------------------------------
     min_answer_confidence: float = 0.5  # Jev "answer" below this confidence -> search instead
     review_threshold: float = 0.5       # draft accepted if supported & responsive nouls >= this
+    passage_threshold: float = 0.5      # tools loop: Jev keeps a passage if P(it at least partly answers the question) >= this
 
     answer_style: str = "full"         # full | concise (concise is used by the TruthfulQA harness)
     runs_dir: str = str(ROOT / "runs")
@@ -82,6 +86,9 @@ class Config:
             pages_per_search=_env("WEBJEV_PAGES_PER_SEARCH", cls.pages_per_search, int),
             min_answer_confidence=_env("WEBJEV_MIN_ANSWER_CONFIDENCE", cls.min_answer_confidence, float),
             review_threshold=_env("WEBJEV_REVIEW_THRESHOLD", cls.review_threshold, float),
+            passage_threshold=_env("WEBJEV_PASSAGE_THRESHOLD", cls.passage_threshold, float),
+            query_candidates=_env("WEBJEV_QUERY_CANDIDATES", cls.query_candidates, int),
+            writer_passages=_env("WEBJEV_WRITER_PASSAGES", cls.writer_passages, int),
         )
         for key, value in overrides.items():
             if value is not None:

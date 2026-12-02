@@ -10,9 +10,10 @@ class Source:
     id: int
     title: str
     url: str
-    summary: str = ""
+    summary: str = ""       # coarse loop: the LLM digest's summary of the page
     relevant: bool = True
     fetched: bool = False   # True if the page was opened; False if only the search snippet was used
+    passages: list[dict] | None = None   # tools loop: the passages the decider kept, [{id, text}]
 
 
 @dataclass
@@ -36,11 +37,21 @@ class Review:
 
 @dataclass
 class Pick:
-    """The tools loop's choice of which unread results to read."""
-    ids: list[str]                    # result ids ("R3"), most promising first
+    """A tools-loop decider's choice of ids: which unread results to read, or which passages to keep."""
+    ids: list[str]                    # result ids ("R3") or passage ids ("3.2"), most promising first
     rationale: str                    # human-readable "why", shown in the UI
     details: dict = field(default_factory=dict)
     latency_s: float = 0.0
+
+
+def _source_view(s: Source) -> dict:
+    """A source as the decider and writers see it: its summary (coarse loop) or its kept passages (tools loop)."""
+    view = {"id": s.id, "title": s.title, "url": s.url, "relevant": s.relevant}
+    if s.passages is None:
+        view["summary"] = s.summary
+    else:
+        view["passages"] = s.passages
+    return view
 
 
 @dataclass
@@ -69,6 +80,21 @@ class RunState:
         self.results.extend(added)
         return added
 
+    def writer_view(self, passage_ids: list[str], with_history: bool = False) -> dict:
+        """What a tools-loop writer sees: the question, the clarifications and only the kept passages the
+        decider chose for it, plus the search history for the query writer. Snapshot-shaped, so the writer
+        prompts and the draft review take it unchanged."""
+        chosen = set(passage_ids)
+        view = {"question": self.question, "clarifications": self.clarifications}
+        if with_history:
+            view["search_history"] = self.searches
+        view["sources"] = []
+        for s in self.sources:
+            kept = [p for p in (s.passages or []) if p["id"] in chosen]
+            if kept:
+                view["sources"].append({**_source_view(s), "passages": kept})
+        return view
+
     def tool_snapshot(self, cfg) -> dict:
         """The coarse snapshot plus the unread results and the page budget (tools loop only)."""
         snap = self.snapshot(cfg)
@@ -85,10 +111,7 @@ class RunState:
             "question": self.question,
             "clarifications": self.clarifications,
             "search_history": self.searches,
-            "sources": [
-                {"id": s.id, "title": s.title, "url": s.url, "relevant": s.relevant, "summary": s.summary}
-                for s in self.sources
-            ],
+            "sources": [_source_view(s) for s in self.sources],
             "previous_actions": self.actions,
             "information_gaps": self.gaps,
             "confidence": self.confidence,

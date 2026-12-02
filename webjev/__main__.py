@@ -16,6 +16,11 @@ def show(event: dict) -> None:
         if event["override"]:
             print(f"  overridden: {event['override']}")
     elif kind == "search":
+        _show_context(event)
+        for cand in event.get("candidates", []):      # tools loop: the LLM's proposals, then the decider's choice
+            print(f"    {cand['id']}: {cand['query']}")
+        if event.get("query_why"):
+            print(f"  chose: {event['query_why']}")
         print(f"  query: {event['query']}")
         for src in event["sources"]:
             print(f"    [{src['id']}] {src['title']} - {src['url']}")
@@ -29,8 +34,12 @@ def show(event: dict) -> None:
             print(f"  overridden: {event['override']}")
         for src in event["sources"]:
             print(f"    [{src['id']}] {src['title']} - {src['url']}")
+        if event.get("kept_why"):
+            print(f"  kept: {event['kept_why']}")
         for gap in event["gaps"]:
             print(f"    gap: {gap}")
+    elif kind in ("clarify_request", "draft"):
+        _show_context(event)
     elif kind == "review":
         print(f"  review: {event['why']}")
     elif kind == "error":
@@ -42,6 +51,12 @@ def show(event: dict) -> None:
         print("\n=== Metrics ===")
         for key, value in event["metrics"].items():
             print(f"  {key}: {value}")
+
+
+def _show_context(event: dict) -> None:
+    """Tools loop: which kept passages the decider showed the writer."""
+    if "context" in event:
+        print(f"  writer saw {', '.join(event['context']) or 'no passages'}: {event['context_why']}")
 
 
 def ask_user(question: str) -> str:

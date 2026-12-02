@@ -94,8 +94,13 @@ function link(url, text) {
   if (/^https?:\/\//i.test(url)) { a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; }
   return a;
 }
+function contextNote(e) {
+  // Tools loop: which kept passages the decider showed this writer, and why.
+  if (!e.context) return null;
+  return el("p", "why", `Writer saw ${e.context.length ? e.context.join(", ") : "no passages"}. ${e.context_why}`);
+}
 function compactSourceList(sources) {
-  // One line per source; the snippet note and summary open on click.
+  // One line per source; the snippet note and the summary (coarse) or kept passages (tools) open on click.
   const ul = el("ul", "plain");
   for (const s of sources) {
     const li = el("li"), details = el("details"), summary = el("summary");
@@ -104,7 +109,12 @@ function compactSourceList(sources) {
     const body = el("div", "more");
     body.append(link(s.url));
     if (!s.fetched) body.append(el("div", "meta", "Snippet only (page could not be read)"));
-    if (s.summary) body.append(el("div", "meta", (s.relevant ? "" : "Not relevant. ") + s.summary));
+    if (s.passages) {   // tools loop: the passages the decider kept
+      if (!s.passages.length) body.append(el("div", "meta", "No passage kept."));
+      s.passages.forEach((p) => body.append(el("div", "meta", `${p.id}: “${p.text}”`)));
+    } else if (s.summary) {
+      body.append(el("div", "meta", (s.relevant ? "" : "Not relevant. ") + s.summary));
+    }
     details.append(body);
     li.append(details);
     ul.append(li);
@@ -136,6 +146,13 @@ const render = {
   search(e) {
     const card = el("div", "card indent");
     card.append(el("div", "label", "Searched"), el("div", "", e.query));
+    const ctx = contextNote(e);
+    if (ctx) card.append(ctx);
+    if (e.candidates && e.candidates.length) {   // tools loop: the LLM's proposals and the decider's choice
+      const ul = el("ul", "plain");
+      e.candidates.forEach((c) => ul.append(el("li", c.query === e.query ? "" : "meta", `${c.id}: ${c.query}`)));
+      card.append(ul, el("p", "why", e.query_why));
+    }
     if (e.sources.length) card.append(compactSourceList(e.sources));
     if (e.new_results) {   // tools loop: results are listed now and read later
       const results = el("details");
@@ -158,6 +175,7 @@ const render = {
     card.append(el("div", "label", `Read ${e.picked.join(", ")}`), el("p", "why", e.why));
     if (e.override) card.append(el("p", "why label", `Overridden: ${e.override}`));
     if (e.sources.length) card.append(compactSourceList(e.sources));
+    if (e.kept_why) card.append(el("p", "why", e.kept_why));
     if (e.gaps.length) {
       const gaps = el("details");
       gaps.append(el("summary", "meta", `Still unknown (${e.gaps.length})`));
@@ -169,6 +187,8 @@ const render = {
   clarify_request(e, run) {
     const card = el("div", "card indent");
     card.append(el("div", "label", "The agent asks you"), el("div", "", e.question));
+    const ctx = contextNote(e);
+    if (ctx) card.append(ctx);
     const row = el("div", "row"), input = el("input"), send = el("button", "", "Send");
     input.type = "text"; input.placeholder = "Your answer…";
     const submit = async () => {
@@ -193,6 +213,8 @@ const render = {
   draft(e) {
     const card = el("div", "card indent"), details = el("details");
     details.append(el("summary", "meta", `Draft answer (attempt ${e.attempt})`), el("div", "pre", e.answer));
+    const ctx = contextNote(e);
+    if (ctx) details.append(ctx);
     card.append(details);
     return card;
   },

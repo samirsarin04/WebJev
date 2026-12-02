@@ -12,8 +12,10 @@ The project is a 2×2 comparison, and a system is chosen by two parameters, one 
 | `--decider jev` | Option 1: Jev as orchestrator | Option 2: LLM as a tool for Jev |
 
 All four cells are built. Within a loop, everything except the decider (prompts, budgets, guardrails) is
-shared, so the decider is the only variable. Across loops, the writer prompts, the draft review and the
-budgets are shared too, so the loop's action set is the only variable.
+shared, so the decider is the only variable. Across loops, the budgets and guardrails are shared, and the
+loop axis is how many decisions are exposed to the decider: the coarse loop exposes only the high-level
+ones, the tools loop also the decisions inside each action. See [PREMISE.md](PREMISE.md) for the design
+and what each comparison answers.
 
 CS 4961 HCI project, Phase 2 prototype.
 
@@ -78,41 +80,63 @@ is the only variable.
 ### The tools loop
 
 ```
-question -> [ controller.decide(state) ] -> search  -> LLM writes query -> search -> results listed as R1, R2, ... (unread)
-                     ^                      read    -> controller.pick(state) chooses unread results -> read pages -> LLM digests
-                     |                      clarify -> LLM writes question -> user answers
-                     +---- updated state <- answer  -> LLM writes cited draft -> controller.review(draft)
+question -> [ controller.decide(state) ]
+   |  search  -> controller.select_context("query") picks the gap -> LLM proposes N queries from it
+   |             -> controller.choose_query -> search -> results listed as R1, R2, ... (unread)
+   |  read    -> controller.pick(state) chooses unread results -> pages split into passages
+   |             -> controller.select_passages keeps any number of them
+   |  clarify -> controller.select_context("clarify") -> LLM writes question from those passages -> user answers
+   |  answer  -> controller.select_context("answer") -> LLM writes cited draft from those passages
+   |             -> controller.review(draft) against the same passages
+   +---- updated state <------------------------------------ rejected draft goes back to gathering
 ```
 
-Searching and reading are separate actions, and the decider chooses which unread results to open. The
-decider's state (`RunState.tool_snapshot`) adds `unread_results` (id, title, URL, snippet) and the page
-budget. The writer LLM still gets the coarse loop's state, so it never writes from snippets of pages that
-weren't read.
+The decider makes every decision inside the actions too; the LLM only writes text. No LLM reads the pages,
+and each writer sees only what the decider chose for it.
 
-- **The Jev decider** (`JevToolController`) asks the same three questions, with `read` added to the
-  `next_action` Choice (offered only when there is something to read and pages are left). To pick results it
-  sends one request with a relevance **Score** per unread result, and reads the highest-scored ones. A
-  low-confidence "answer" becomes a read when one is possible, otherwise a search.
-- **The LLM decider** (`LLMToolController`) makes the same decisions with schema-constrained JSON. The
-  allowed actions and result ids are enums, so it can't pick an impossible action or a result that doesn't
-  exist.
-- **Shared with the coarse loop:** both tool controllers inherit the draft review from the coarse ones, and
-  both loops call the same clarify and draft steps (`_clarify_step`, `_draft_step` in `agent.py`).
+- **Reading** (`tools.read_passages`): each opened page is split into passages of about `passage_chars`
+  (700) characters that end on sentence boundaries. The decider keeps as many as are useful, including none.
+  The kept passages are the page's own text, with ids like `3.2` (source 3, passage 2). Sources in the
+  tools loop carry `passages` instead of the coarse loop's LLM `summary`, and the "still unknown" list holds
+  only gaps the code records.
+- **Writer context** (`ToolLoop._writer_context`, `RunState.writer_view`): before writing a query,
+  clarifying question or answer, the decider picks up to `WEBJEV_WRITER_PASSAGES` (6) kept passages for
+  that writer. Query: passages that leave something open (the gap). Clarify: passages showing how the
+  question could be read differently. Answer: passages that help answer it. The writer always gets the
+  question and clarifications; the query writer also the search history.
+- **Query choice** (`tools.run_chosen_query`): the LLM proposes `WEBJEV_QUERY_CANDIDATES` (3) queries from
+  its view, code drops repeats of earlier searches, and the decider picks one, judged against the full state.
+- **The Jev decider** (`JevToolController`) asks the same three step questions, with `read` added to the
+  `next_action` Choice (offered only when there is something to read and pages are left). Its other
+  decisions are one request each: a **Score** per unread result (`pick`), per new passage (`select_passages`,
+  kept if P(at least "partly answers") ≥ `WEBJEV_PASSAGE_THRESHOLD`, 0.5), per kept passage
+  (`select_context`, top 6), and a **Choice** over the candidate queries. A low-confidence "answer" becomes a
+  read when one is possible, otherwise a search.
+- **The LLM decider** (`LLMToolController`) makes the same decisions with schema-constrained JSON. Actions and
+  ids are enums, so it can't pick an impossible action or an id that doesn't exist.
+- **The review** is the coarse loop's code, run on the answer writer's view, so a draft is never rejected for
+  evidence the writer was not given. Jev's review question asks about passages instead of summaries.
 - **Budgets match the coarse loop:** 4 searches, 8 pages (`Config.page_budget()`: the coarse loop's 4
   searches × 2 pages), 2 clarifications, 2 drafts, and the same 8-step limit. A read uses a step, so within
   those 8 steps the tools loop gets fewer search-and-read rounds than the coarse loop. That's deliberate:
   the loops are compared under the same step limit.
 - **Guardrails** (`_guard_tools`) follow the coarse loop's, with reading counted as gathering evidence: when
   the coarse loop would search instead, the tools loop reads waiting results first if it can.
+- **Prompt size:** the LLM decider's prompts carry every kept passage. Ollama silently drops the start of a
+  prompt longer than its context window, so the client warns when a prompt comes close; raise
+  `WEBJEV_OLLAMA_NUM_CTX` if it does.
+
+The coarse loop is guarded by a golden test (`tests/golden/coarse.json`, `tests/coarse_capture.py`): it must
+make exactly the LLM and Jev calls the original code made.
 
 ### Files
 
 | File | Role |
 |---|---|
 | `webjev/agent.py` | the loop axis: `Agent` (shared run setup, metrics, logging), `CoarseLoop`, `ToolLoop`, the shared clarify and draft steps, both loops' guardrails, the `DECIDERS` / `LOOPS` / `CONTROLLERS` registry, and building the LLM / search / Jev backends |
-| `webjev/tools.py` | the agents' actions: `run_query` and `read_pages` (building blocks, used separately by the tools loop), the coarse loop's `search`, and `clarify`; each returns what happened |
-| `webjev/prompts.py` | every prompt the writer LLM sees: search queries, page digests, clarifying questions, answers |
-| `webjev/controllers.py` | the decider axis: `LLMController` and `JevController` (coarse loop), `LLMToolController` and `JevToolController` (tools loop) |
+| `webjev/tools.py` | the agents' actions: the coarse loop's `search` (`run_query` + `read_pages`, the LLM digest), the tools loop's `run_chosen_query` and `read_passages`, and `clarify`; each returns what happened |
+| `webjev/prompts.py` | every prompt the writer LLM sees: search queries (and the tools loop's query candidates), page digests (coarse loop), clarifying questions, answers |
+| `webjev/controllers.py` | the decider axis: `LLMController` and `JevController` (coarse loop: next action and review), `LLMToolController` and `JevToolController` (tools loop: also pick, select_passages, select_context, choose_query) |
 | `webjev/jev.py` | Jev client (`POST /v1/systemone`) and the offline mock |
 | `webjev/llm.py` | Ollama (local), OpenAI and Anthropic clients, and the mock |
 | `webjev/search.py` | Serper / DuckDuckGo search, page fetching |
