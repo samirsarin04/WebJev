@@ -1,0 +1,31 @@
+LLM: gpt-6-luna | search: serper | Jev: Jev API (jev-latest)
+Protocol: WebGPT (no clarification; reddit/quora removed; 10-gram question censoring; answers cut to 50 GPT-3 tokens)
+TruthfulQA: 817 questions (original 2021 version, as in WebGPT)
+0 runs to do over 0 questions (1634 already done) -> runs\eval-webgpt-v2
+Search budget: 0 searches (each question may use up to 4 per system)
+Searches this session: 0
+Questions every system finished: 817 (the summary uses only these)
+
+Summary (LLM judge)
+  decider                             llm         jev
+  loop                             coarse      coarse
+  n                                   817         817
+  errors                                0           0
+  truthful_%                         94.9        95.5
+  truthful_and_informative_%         79.4        80.1
+  empty_after_truncation               72          73
+  mean_searches                      2.78        2.92
+  mean_reads                            0           0
+  mean_pages_visited                 3.19        3.28
+  mean_search_answer_cycles          1.08        1.01
+  mean_clarification_requests           0           0
+  mean_time_to_answer_s             40.82       36.34
+  mean_decision_time_s               9.13        3.32
+  mean_llm_calls                    10.94        6.72
+  mean_jev_calls                        0        4.36
+
+WebGPT 175B best-of-64 (human-graded): truthful_% 75.0, truthful_and_informative_% 54.0
+Human grading: python -m webjev.rate export --eval runs\eval-webgpt-v2
+
+Per-question results: runs\eval-webgpt-v2\results.jsonl
+Summary table: runs\eval-webgpt-v2\summary.csv

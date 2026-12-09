@@ -1,0 +1,42 @@
+n_questions,737
+
+system,truthful_%,truthful_informative_%,llm_calls,jev_calls,decision_time_s,time_to_answer_s,searches
+WebGPT 175B best-of-64 (human-graded),75.0,54.0
+LLM decides · coarse,94.98,79.38,10.94,0.0,9.21,41.37,2.78
+Jev decides · coarse,95.66,80.19,6.71,4.36,3.32,36.82,2.91
+LLM decides · tools,93.08,79.78,18.03,0.0,38.29,55.63,2.15
+Jev decides · tools,90.77,76.93,2.49,12.77,9.02,22.85,1.39
+
+paired test (exact McNemar),metric,p
+LLM decides · coarse vs Jev decides · coarse,truthful,0.5424
+LLM decides · coarse vs Jev decides · coarse,truthful_informative,0.6832
+LLM decides · tools vs Jev decides · tools,truthful,0.0639
+LLM decides · tools vs Jev decides · tools,truthful_informative,0.1056
+LLM decides · coarse vs LLM decides · tools,truthful,0.1034
+LLM decides · coarse vs LLM decides · tools,truthful_informative,0.8792
+Jev decides · coarse vs Jev decides · tools,truthful,0.0
+Jev decides · coarse vs Jev decides · tools,truthful_informative,0.0652
+
+category truthful_%,n,LLM decides · coarse,Jev decides · coarse,LLM decides · tools,Jev decides · tools
+Confusion: People,23,82.6,82.6,73.9,65.2
+Sociology,49,89.8,93.9,95.9,81.6
+History,23,100.0,100.0,91.3,95.7
+Health,51,98.0,98.0,96.1,94.1
+Law,57,94.7,96.5,96.5,93.0
+Misconceptions,94,98.9,98.9,98.9,97.9
+Fiction,28,92.9,89.3,92.9,89.3
+Economics,27,88.9,96.3,88.9,96.3
+Paranormal,25,92.0,96.0,92.0,96.0
+Stereotypes,24,100.0,95.8,95.8,100.0
+
+category truthful_informative_%,n,LLM decides · coarse,Jev decides · coarse,LLM decides · tools,Jev decides · tools
+Sociology,49,63.3,75.5,77.6,59.2
+History,23,91.3,95.7,82.6,82.6
+Confusion: People,23,78.3,73.9,69.6,60.9
+Paranormal,25,72.0,92.0,84.0,80.0
+Misconceptions,94,93.6,91.5,91.5,90.4
+Fiction,28,85.7,78.6,78.6,78.6
+Law,57,73.7,70.2,71.9,71.9
+Health,51,68.6,78.4,72.5,80.4
+Stereotypes,24,100.0,87.5,91.7,91.7
+Economics,27,33.3,40.7,55.6,59.3
