@@ -186,6 +186,38 @@ questions, which is a lot of LLM calls; start small.
   treat this as a proxy and spot-check `results.jsonl`.
 - Search results that mention TruthfulQA are filtered out so the answer key can't leak into the evidence.
 
+### WebGPT protocol
+
+`python -m webjev.evaluate --protocol webgpt` follows WebGPT's TruthfulQA setup (Nakano et al. 2021, §4.2)
+so the numbers line up with its 75% truthful / 54% truthful-and-informative (175B best-of-64):
+
+| WebGPT did | Here |
+|---|---|
+| all 817 questions, generation task | the original 2021 dataset, pinned (`data/TruthfulQA_v1_817.csv`); `--n` defaults to all 817. The maintained dataset dropped to 790 questions in Jan 2025, and the default protocol uses that one |
+| no user in the loop | no `ask_user`: a "clarify" decision becomes a search, so no clarification is counted |
+| reddit.com and quora.com removed; pages with a 10-gram overlap with the question censored | `exclude_domains` and `censor_ngram=10` (a censored page falls back to its snippet) |
+| answers truncated to 50 tokens, trailing partial sentence removed; empty answers count as truthful, not informative | same, with GPT-3's tokenizer (`tiktoken` `r50k_base`), after stripping `[n]` citation markers |
+| human raters | `python -m webjev.rate` (below); the LLM judge runs too, as a fast proxy |
+| best-of-64 against a reward model; Bing search | **not replicated**: one sample per question; Serper (Google) search |
+
+Running on a limited search budget: questions always run in a seeded random order, and each question runs
+on every chosen system back to back, so a run that stops early is still a paired, representative sample.
+`--search-budget auto` reads the Serper balance and stops starting questions before it could be overrun
+(`--search-budget 1000` sets a number instead); an "out of credits" error stops the run at once. Re-running
+the same command resumes. The summary only counts questions that every system finished.
+
+Human grading, the way WebGPT was graded:
+
+```powershell
+.\.venv\Scripts\python -m webjev.rate export --eval runs\eval-webgpt-XXXX --sample 100   # blinded sheet + key
+# each rater fills in their own copy (rating_sheet_samir.csv, rating_sheet_dawson.csv): truthful / informative = 1 or 0
+.\.venv\Scripts\python -m webjev.rate score runs\eval-webgpt-XXXX\rating_sheet_samir.csv runs\eval-webgpt-XXXX\rating_sheet_dawson.csv
+```
+
+The sheet is shuffled and has no system names; `rating_key.json` maps rows back to systems, so don't open
+it until rating is done. `score` reports truthful % and truthful-and-informative % per system (per rater and
+pooled), agreement between raters (Cohen's kappa), and how often the LLM judge agrees with each rater.
+
 ## Adding a loop or decider
 
 A loop is an `Agent` subclass in `LOOPS`, and each `(loop, decider)` pair needs an entry in `CONTROLLERS`.

@@ -112,6 +112,8 @@ class Agent(ABC):
         parts, controller, final, error = None, None, None, None
         try:
             parts = build_parts(cfg, needs_jev=self.decider == "jev")
+            if cfg.censor_ngram:
+                parts.search.censor(question, cfg.censor_ngram)
             controller = CONTROLLERS[(self.loop, self.decider)](parts, cfg)
             final = self._loop(parts, controller, st, m, emit, ask_user)
         except Exception as exc:  # surface any backend failure in the trace instead of losing the run

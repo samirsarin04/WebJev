@@ -4,3 +4,4 @@ ddgs
 flask
 requests
 beautifulsoup4
+tiktoken

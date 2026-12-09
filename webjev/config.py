@@ -67,6 +67,10 @@ class Config:
     review_threshold: float = 0.5       # draft accepted if supported & responsive nouls >= this
     passage_threshold: float = 0.5      # tools loop: Jev keeps a passage if P(it at least partly answers the question) >= this
 
+    # --- source filters (off by default; the WebGPT eval protocol turns them on) ------
+    exclude_domains: str = ""          # comma-separated sites whose results are dropped, e.g. "reddit.com,quora.com"
+    censor_ngram: int = 0              # >0: skip results/pages sharing an n-word sequence with the question
+
     answer_style: str = "full"         # full | concise (concise is used by the TruthfulQA harness)
     runs_dir: str = str(ROOT / "runs")
 
